@@ -92,7 +92,7 @@ class LocationResource(
   @ResponseStatus(HttpStatus.OK)
   @Operation(
     summary = "Get locations, filtered and paged",
-    description = "Requires VIEW_LOCATIONS role, max of 200 records per request",
+    description = "Draft locations are included by default. Requires VIEW_LOCATIONS role, max of 200 records per request",
     responses = [
       ApiResponse(
         responseCode = "200",
@@ -120,11 +120,13 @@ class LocationResource(
     @ParameterObject
     @PageableDefault(page = 0, size = 20, sort = ["id"], direction = Sort.Direction.ASC)
     pageable: Pageable,
+    @RequestParam(name = "includeDraft", required = false, defaultValue = "true")
+    includeDraft: Boolean = true,
   ): Page<LegacyLocation> {
     if (pageable.pageSize > 200) {
       throw ValidationException("Page size must be 200 or less")
     }
-    return locationService.getLocations(pageable)
+    return locationService.getLocations(pageable, includeDraft)
   }
 
   @PutMapping("/{id}/change-local-name")
