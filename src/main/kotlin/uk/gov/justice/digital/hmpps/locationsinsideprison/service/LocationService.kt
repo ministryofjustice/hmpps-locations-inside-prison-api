@@ -284,7 +284,16 @@ class LocationService(
     .map { it.toDto() }
     .sortedBy { it.getKey() }
 
-  fun getLocations(pageable: Pageable = PageRequest.of(0, 20, Sort.by("id"))): Page<LegacyLocation> = locationRepository.findAll(pageable).map(Location::toLegacyDto)
+  fun getLocations(
+    pageable: Pageable = PageRequest.of(0, 20, Sort.by("id")),
+    includeDraft: Boolean = true,
+  ): Page<LegacyLocation> = (
+    if (includeDraft) {
+      locationRepository.findAll(pageable)
+    } else {
+      locationRepository.findAllExceptDraft(pageable)
+    }
+    ).map(Location::toLegacyDto)
 
   fun getLocationByPrisonAndLocationType(
     prisonId: String,
