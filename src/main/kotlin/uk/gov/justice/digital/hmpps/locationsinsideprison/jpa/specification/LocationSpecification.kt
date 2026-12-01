@@ -16,7 +16,21 @@ fun filterByPrisonId(prisonId: String) = NonResidentialLocation::prisonId.buildS
 
 fun filterByLocalName(localName: String) = NonResidentialLocation::localName.buildSpecForLike(localName)
 
-fun filterByIsLeaf() = buildSpecForIsEmpty<NonResidentialLocation>("childLocations")
+/**
+ * Locations with no child location still in use (active or inactive). A child that has been archived does
+ * not count, so a location whose children have all been archived is treated as a leaf. This is the same
+ * rule as [NonResidentialLocation.isLeafLevel], so the list and the location's own details agree (MAPB-1209).
+ */
+fun filterByIsLeaf(): Specification<NonResidentialLocation> = Specification { root, query, cb ->
+  val sub = query.subquery(Long::class.java)
+  val child = sub.from(Location::class.java)
+  sub.select(cb.literal(1L))
+  sub.where(
+    cb.equal(child.get<Location>("parent"), root),
+    cb.notEqual(child.get<LocationStatus>("status"), LocationStatus.ARCHIVED),
+  )
+  cb.not(cb.exists(sub))
+}
 
 fun excludeByCode(code: String) = NonResidentialLocation::code.buildSpecForNotEqualTo(code)
 fun excludeByLocationType(locationType: LocationType) = NonResidentialLocation::locationType.buildSpecForNotEqualTo(locationType)
