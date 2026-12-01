@@ -119,6 +119,13 @@ class NonResidentialLocation(
   // hasDeactivatedParent above which already ignores inactive parents) - so consider only own status.
   override fun isPermanentlyDeactivated() = isArchived()
 
+  // A non-residential location is a parent only while at least one child is still in use (active or
+  // inactive). Children are independent of their parent here (see above), so once every child has been
+  // archived the location is in practice a single location again: it is listed, shows all its services, and
+  // is archived rather than hidden, like any other leaf (MAPB-1209). filterByIsLeaf applies the same rule
+  // to the list query.
+  override fun isLeafLevel() = childLocations.all { it.isArchived() }
+
   fun isHiddenFromList() = hiddenFromList
 
   /**

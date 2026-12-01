@@ -21,6 +21,7 @@ class NonResidentialHideFromListIntTest : CommonDataTestBase() {
     childLocalName: String = "Child Location",
     parentServiceTypes: Set<ServiceType> = emptySet(),
     childServiceTypes: Set<ServiceType> = setOf(ServiceType.APPOINTMENT),
+    childStatus: LocationStatus = LocationStatus.ACTIVE,
   ): Pair<NonResidentialLocation, NonResidentialLocation> {
     val parent = repository.save(
       buildNonResidentialLocation(
@@ -37,6 +38,7 @@ class NonResidentialHideFromListIntTest : CommonDataTestBase() {
         pathHierarchy = "PARENT-CHILD",
         localName = childLocalName,
         locationType = LocationType.LOCATION,
+        status = childStatus,
         serviceTypes = childServiceTypes,
       ),
     )
@@ -82,6 +84,17 @@ class NonResidentialHideFromListIntTest : CommonDataTestBase() {
       val (_, child) = parentWithChild()
 
       hide(child.id!!)
+        .expectStatus().isEqualTo(409)
+        .expectBody()
+        .jsonPath("$.errorCode").isEqualTo(144)
+        .jsonPath("$.userMessage").value<String> { assert(it.contains("not a parent location")) }
+    }
+
+    @Test
+    fun `cannot hide a location whose children have all been archived, which should be archived instead`() {
+      val (parent, _) = parentWithChild(childStatus = LocationStatus.ARCHIVED)
+
+      hide(parent.id!!)
         .expectStatus().isEqualTo(409)
         .expectBody()
         .jsonPath("$.errorCode").isEqualTo(144)
@@ -239,6 +252,30 @@ class NonResidentialHideFromListIntTest : CommonDataTestBase() {
     @Test
     fun `cannot archive a non-residential parent - it must be hidden instead`() {
       val (parent, _) = parentWithChild()
+
+      archive(parent.id!!)
+        .expectStatus().isEqualTo(409)
+        .expectBody()
+        .jsonPath("$.errorCode").isEqualTo(145)
+    }
+
+    @Test
+    fun `can archive a non-residential location whose children have all been archived`() {
+      // Before MAPB-1209 this was refused as a parent, yet could not be hidden either while a service used it.
+      val (parent, _) = parentWithChild(
+        parentServiceTypes = setOf(ServiceType.INTERNAL_MOVEMENTS),
+        childStatus = LocationStatus.ARCHIVED,
+      )
+
+      archive(parent.id!!)
+        .expectStatus().isOk
+        .expectBody()
+        .jsonPath("$.status").isEqualTo("ARCHIVED")
+    }
+
+    @Test
+    fun `cannot archive a non-residential parent while one of its children is inactive`() {
+      val (parent, _) = parentWithChild(childStatus = LocationStatus.INACTIVE)
 
       archive(parent.id!!)
         .expectStatus().isEqualTo(409)

@@ -5,6 +5,7 @@ import org.springframework.test.json.JsonCompareMode
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.LocationStatus
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.CommonDataTestBase
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.LocationType
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.NonResidentialLocation
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.NonResidentialUsageType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.ServiceType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.buildNonResidentialLocation
@@ -502,5 +503,92 @@ class NonResidentialLeafFilteringIntTest : CommonDataTestBase() {
       .expectBody()
       .jsonPath("$.locations.content[?(@.localName == 'Parent Location')]").exists()
       .jsonPath("$.locations.content[?(@.localName == 'Child Location')]").exists()
+  }
+
+  /** A parent with one child per status given, each child used for appointments. */
+  private fun parentWithChildren(parentServiceTypes: Set<ServiceType>, vararg childStatuses: LocationStatus): NonResidentialLocation {
+    val parent = repository.save(
+      buildNonResidentialLocation(
+        prisonId = "MDI",
+        pathHierarchy = "PARENT",
+        localName = "Parent Location",
+        locationType = LocationType.AREA,
+        serviceTypes = parentServiceTypes,
+      ),
+    )
+    childStatuses.forEachIndexed { index, status ->
+      val child = repository.save(
+        buildNonResidentialLocation(
+          prisonId = "MDI",
+          pathHierarchy = "PARENT-CHILD$index",
+          localName = "Child Location $index",
+          status = status,
+          serviceTypes = setOf(ServiceType.APPOINTMENT),
+        ),
+      )
+      parent.addChildLocation(child)
+    }
+    return repository.save(parent)
+  }
+
+  @Test
+  fun `a location whose children have all been archived is a leaf, and shows all its services`() {
+    // Internal movements is not shown against a parent, so before MAPB-1209 this location appeared as a
+    // parent using only appointments, and would have dropped out of a leaf-only list altogether.
+    val parent = parentWithChildren(
+      setOf(ServiceType.APPOINTMENT, ServiceType.INTERNAL_MOVEMENTS),
+      LocationStatus.ARCHIVED,
+      LocationStatus.ARCHIVED,
+    )
+
+    webTestClient.get().uri("/locations/non-residential/summary/MDI?filterParents=true")
+      .headers(setAuthorisation(roles = listOf("ROLE_VIEW_LOCATIONS")))
+      .exchange()
+      .expectStatus().isOk
+      .expectBody()
+      .jsonPath("$.locations.content[?(@.localName == 'Parent Location')].isLeafLevel").isEqualTo(true)
+
+    // A service that is never shown against a parent restricts the list to leaves; this location is one
+    webTestClient.get().uri("/locations/non-residential/summary/MDI?serviceType=INTERNAL_MOVEMENTS")
+      .headers(setAuthorisation(roles = listOf("ROLE_VIEW_LOCATIONS")))
+      .exchange()
+      .expectStatus().isOk
+      .expectBody()
+      .jsonPath("$.locations.content[?(@.localName == 'Parent Location')]").exists()
+
+    webTestClient.get().uri("/locations/non-residential/${parent.id}")
+      .headers(setAuthorisation(roles = listOf("ROLE_VIEW_LOCATIONS")))
+      .exchange()
+      .expectStatus().isOk
+      .expectBody()
+      .jsonPath("$.isLeafLevel").isEqualTo(true)
+      .jsonPath("$.usedByServices").isEqualTo(listOf("APPOINTMENT", "INTERNAL_MOVEMENTS"))
+      .jsonPath("$.canBeHiddenFromList").isEqualTo(false)
+  }
+
+  @Test
+  fun `a location with an inactive child is still a parent`() {
+    parentWithChildren(setOf(ServiceType.APPOINTMENT), LocationStatus.INACTIVE)
+
+    webTestClient.get().uri("/locations/non-residential/summary/MDI?filterParents=true")
+      .headers(setAuthorisation(roles = listOf("ROLE_VIEW_LOCATIONS")))
+      .exchange()
+      .expectStatus().isOk
+      .expectBody()
+      .jsonPath("$.locations.content[?(@.localName == 'Parent Location')]").doesNotExist()
+      .jsonPath("$.locations.content[?(@.localName == 'Child Location 0')]").exists()
+  }
+
+  @Test
+  fun `a location with one live child among archived ones is still a parent`() {
+    parentWithChildren(setOf(ServiceType.APPOINTMENT), LocationStatus.ARCHIVED, LocationStatus.ACTIVE)
+
+    webTestClient.get().uri("/locations/non-residential/summary/MDI?filterParents=true")
+      .headers(setAuthorisation(roles = listOf("ROLE_VIEW_LOCATIONS")))
+      .exchange()
+      .expectStatus().isOk
+      .expectBody()
+      .jsonPath("$.locations.content[?(@.localName == 'Parent Location')]").doesNotExist()
+      .jsonPath("$.locations.content[?(@.localName == 'Child Location 1')]").exists()
   }
 }
