@@ -1,7 +1,7 @@
 package uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification
 
+import jakarta.persistence.criteria.Expression
 import jakarta.persistence.criteria.JoinType
-import jakarta.persistence.criteria.Predicate
 import org.springframework.data.jpa.domain.Specification
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.LocationStatus
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.Location
@@ -48,12 +48,18 @@ fun excludeByStatus(status: LocationStatus) = NonResidentialLocation::status.bui
  *    deactivated, and many legacy property boxes never had one - so the rule above cannot recognise them.
  *    In preprod they were over 3,000 "PROPERTY BOX", "BULK" and "VALUABLES" locations, most of them
  *    active. A box or shelf used for anything else is kept.
+ *
+ * The checks count each location's usages and services and compare the count with zero, rather than
+ * using EXISTS. Inside NOT (... OR ...) Postgres turns an EXISTS into a read of the whole
+ * non_residential_usage and service_usage tables, for every prison, on every query: about 200 ms each
+ * time, whatever the size of the prison. A subquery that returns a count is instead looked up for each
+ * location through the location_id indexes, which takes a few milliseconds (MAPB-1211).
  */
 fun excludePropertyStorage(): Specification<NonResidentialLocation> = Specification { root, query, cb ->
-  fun usageExists(propertyMatch: Boolean?): Predicate {
+  fun usageCount(propertyMatch: Boolean?): Expression<Long> {
     val sub = query.subquery(Long::class.java)
     val usage = sub.from(NonResidentialUsage::class.java)
-    sub.select(cb.literal(1L))
+    sub.select(cb.count(usage))
     val typeMatch = cb.equal(usage.get<NonResidentialUsageType>("usageType"), NonResidentialUsageType.PROPERTY)
     val forThisLocation = cb.equal(usage.get<Location>("location"), root)
     sub.where(
@@ -63,20 +69,23 @@ fun excludePropertyStorage(): Specification<NonResidentialLocation> = Specificat
         false -> cb.and(forThisLocation, cb.not(typeMatch))
       },
     )
-    return cb.exists(sub)
+    return sub
   }
-  fun serviceExists(): Predicate {
+  fun serviceCount(): Expression<Long> {
     val sub = query.subquery(Long::class.java)
     val service = sub.from(ServiceUsage::class.java)
-    sub.select(cb.literal(1L))
+    sub.select(cb.count(service))
     sub.where(cb.equal(service.get<Location>("location"), root))
-    return cb.exists(sub)
+    return sub
   }
-  val propertyOnly = cb.and(usageExists(propertyMatch = true), cb.not(usageExists(propertyMatch = false)))
+  val propertyOnly = cb.and(
+    cb.greaterThan(usageCount(propertyMatch = true), 0L),
+    cb.equal(usageCount(propertyMatch = false), 0L),
+  )
   val unusedPropertyStore = cb.and(
     root.get<LocationType>("locationType").`in`(LocationType.BOX, LocationType.SHELF),
-    cb.not(usageExists(propertyMatch = null)),
-    cb.not(serviceExists()),
+    cb.equal(usageCount(propertyMatch = null), 0L),
+    cb.equal(serviceCount(), 0L),
   )
   cb.not(cb.or(propertyOnly, unusedPropertyStore))
 }
