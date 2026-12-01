@@ -44,6 +44,8 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.ServiceType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.AlignChildrenToParentNameReport
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.AlignChildrenToParentNameRequest
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.InternalLocationDomainEventType
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.NonResidentialCountService
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.NonResidentialCounts
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.NonResidentialLocationDTO
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.NonResidentialService
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.NonResidentialSummary
@@ -61,6 +63,7 @@ import java.util.*
 )
 class LocationNonResidentialResource(
   private val nonResidentialService: NonResidentialService,
+  private val nonResidentialCountService: NonResidentialCountService,
 ) : EventBase() {
 
   @GetMapping("/non-residential/{id}")
@@ -1069,5 +1072,51 @@ class LocationNonResidentialResource(
     searchByLocalName = localName,
     filterParents = filterParents,
     includeProperty = includeProperty,
+  )
+
+  @GetMapping("/non-residential/summary/{prisonId}/counts")
+  @PreAuthorize("hasRole('ROLE_VIEW_LOCATIONS')")
+  @Operation(
+    summary = "Get the number of non-residential locations in a prison's list by status and by service",
+    description = "Each number is the total that /locations/non-residential/summary/{prisonId} returns for that one " +
+      "status, or for that one service with the ACTIVE, INACTIVE and ARCHIVED statuses together. RTU and property " +
+      "storage are left out. Requires role VIEW_LOCATIONS",
+    responses = [
+      ApiResponse(
+        responseCode = "200",
+        description = "Returns the number of locations for each status and each service",
+      ),
+      ApiResponse(
+        responseCode = "400",
+        description = "When input parameters are not valid",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Missing required role. Requires the VIEW_LOCATIONS role",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  fun getNonResidentialCounts(
+    @Schema(description = "Prison Id", example = "MDI", required = true, minLength = 3, maxLength = 5, pattern = "^[A-Z]{2}I|ZZGHI$")
+    @Size(min = 3, message = "Prison ID must be a minimum of 3 characters")
+    @NotBlank(message = "Prison ID cannot be blank")
+    @Size(max = 5, message = "Prison ID cannot be more than 5 characters")
+    @Pattern(regexp = "^[A-Z]{2}I|ZZGHI$", message = "Prison ID must be 3 characters ending in an I or ZZGHI")
+    @PathVariable
+    prisonId: String,
+    @Schema(description = "Count only leaf locations, as the summary does with filterParents", example = "false", required = false, defaultValue = "false")
+    @Parameter(description = "Count only leaf locations", example = "false")
+    @RequestParam(required = false)
+    filterParents: Boolean = false,
+  ): NonResidentialCounts = nonResidentialCountService.getNonResidentialLocationCountsForPrison(
+    prisonId = prisonId,
+    filterParents = filterParents,
   )
 }
