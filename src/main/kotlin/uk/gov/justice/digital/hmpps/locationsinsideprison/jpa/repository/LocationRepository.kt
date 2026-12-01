@@ -1,5 +1,7 @@
 package uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository
 
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -7,7 +9,7 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.stereotype.Repository
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.Location
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.LocationType
-import java.util.*
+import java.util.UUID
 
 @Repository
 interface LocationRepository : JpaRepository<Location, UUID> {
@@ -20,6 +22,9 @@ interface LocationRepository : JpaRepository<Location, UUID> {
 
   @EntityGraph(value = "location.graph", type = EntityGraph.EntityGraphType.LOAD)
   fun findAllByPrisonIdAndLocationTypeOrderByPathHierarchy(prisonId: String, locationType: LocationType): List<Location>
+
+  @Query("from Location l where l.status <> 'DRAFT'")
+  fun findAllExceptDraft(pageable: Pageable): Page<Location>
 
   @EntityGraph(value = "location.graph", type = EntityGraph.EntityGraphType.LOAD)
   @Query("select l from Location l where concat(l.prisonId,'-',l.pathHierarchy) = :key")

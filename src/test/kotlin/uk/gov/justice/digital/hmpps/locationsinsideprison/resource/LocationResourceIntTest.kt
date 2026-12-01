@@ -1,6 +1,7 @@
 package uk.gov.justice.digital.hmpps.locationsinsideprison.resource
 
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -8,6 +9,7 @@ import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.reactive.server.expectBody
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.BasicTemporaryDeactivationRequest
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.Capacity
+import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.LocationStatus
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.LocationTest
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.PermanentDeactivationLocationRequest
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.TemporaryDeactivationLocationRequest
@@ -15,6 +17,7 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.CommonData
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.EXPECTED_USERNAME
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.DATE_FORMAT
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.DeactivatedReason
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.buildCell
 import uk.gov.justice.hmpps.test.kotlin.auth.WithMockAuthUser
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -55,6 +58,18 @@ class LocationResourceIntTest : CommonDataTestBase() {
 
     @Nested
     inner class HappyPath {
+      @BeforeEach
+      fun init() {
+        repository.save(
+          buildCell(
+            pathHierarchy = "Y-9-004",
+            prisonId = "MDI",
+            certifiedCell = true,
+            status = LocationStatus.DRAFT,
+            linkedTransaction = linkedTransaction,
+          ),
+        )
+      }
 
       @Test
       fun `can retrieve details of a page of locations`() {
@@ -111,8 +126,8 @@ class LocationResourceIntTest : CommonDataTestBase() {
                 "unpaged": false
               },
               "last": false,
-              "totalElements": 26,
-              "totalPages": 26,
+              "totalElements": 27,
+              "totalPages": 27,
               "first": true,
               "size": 1,
               "number": 0,
@@ -128,6 +143,16 @@ class LocationResourceIntTest : CommonDataTestBase() {
               """,
             JsonCompareMode.LENIENT,
           )
+      }
+
+      @Test
+      fun `pages of locations can exclude draft`() {
+        webTestClient.get().uri("/locations?size=100&includeDraft=false")
+          .headers(setAuthorisation(roles = listOf("ROLE_VIEW_LOCATIONS")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.totalElements").isEqualTo(26)
       }
     }
   }
