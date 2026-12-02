@@ -2704,6 +2704,11 @@ class LocationResidentialResourceTest(@param:Autowired private val locationServi
               {
                 "key": "${cell1.getKey()}",
                 "changeHistory": [
+                  {
+                    "attribute": "Location type",
+                    "oldValues": ["Cell"],
+                    "newValues": ["Room"]
+                  },
                    {
                     "attribute": "Status",
                     "oldValues": ["Active"],
@@ -2786,6 +2791,11 @@ class LocationResidentialResourceTest(@param:Autowired private val locationServi
               {
                 "key": "${store.getKey()}",
                 "changeHistory": [
+                  {
+                    "attribute": "Location type",
+                    "oldValues": ["Cell"],
+                    "newValues": ["Room"]
+                  },
                   {
                     "attribute": "Status",
                     "oldValues": ["Active"],
@@ -2921,6 +2931,11 @@ class LocationResidentialResourceTest(@param:Autowired private val locationServi
               {
                 "key": "${cell1.getKey()}",
                 "changeHistory": [
+                  {
+                    "attribute": "Location type",
+                    "oldValues": ["Cell"],
+                    "newValues": ["Room"]
+                  },
                   {
                     "attribute": "Status",
                     "oldValues": ["Active"],

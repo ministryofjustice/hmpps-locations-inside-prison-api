@@ -678,7 +678,7 @@ class LocationService(
     location.addHistory(
       LocationAttribute.LOCATION_TYPE,
       location.locationType.description,
-      newType.description,
+      newType.baseType.description,
       sharedLocationService.getUsername(),
       now(clock),
       linkedTransaction,
@@ -2184,6 +2184,7 @@ data class UpdatedSummary(
   val codeChanged: Boolean = false,
   val oldParent: Location? = null,
   val parentChanged: Boolean = false,
+  val pathsBefore: List<Pair<Location, String>> = emptyList(),
 )
 
 data class UpdateLocationResult(

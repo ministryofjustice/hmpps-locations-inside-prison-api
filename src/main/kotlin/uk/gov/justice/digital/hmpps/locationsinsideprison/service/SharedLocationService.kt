@@ -61,7 +61,7 @@ class SharedLocationService(
 
     val approvalRequired = activePrisonService.isCertificationApprovalRequired(location.prisonId) && !location.isDraft()
 
-    val (codeChanged, oldParent, parentChanged) = updateCoreLocationDetails(location, patchLocationRequest, linkedTransaction)
+    val (codeChanged, oldParent, parentChanged, pathsBefore) = updateCoreLocationDetails(location, patchLocationRequest, linkedTransaction)
 
     location.update(
       upsert = patchLocationRequest,
@@ -71,6 +71,8 @@ class SharedLocationService(
       approvalRequired = approvalRequired,
     )
 
+    recordPathChanges(pathsBefore, linkedTransaction)
+
     return UpdateLocationResult(
       location.toDto(
         includeChildren = codeChanged || parentChanged,
@@ -79,6 +81,25 @@ class SharedLocationService(
       ),
       if (parentChanged && oldParent != null) oldParent.toDto(includeParent = true) else null,
     )
+  }
+
+  /**
+   * A new code or parent changes the full code (path) of the location and of every location below it. Record the old
+   * and new path on each, so a location's history shows what it used to be called, for example M-A-B01 to M-B-001
+   * (MAPA-548). The CODE and PARENT_LOCATION entries are not shown, as on their own they do not say this.
+   */
+  private fun recordPathChanges(pathsBefore: List<Pair<Location, String>>, linkedTransaction: LinkedTransaction) {
+    val amendedDate = LocalDateTime.now(clock)
+    pathsBefore.forEach { (location, oldPath) ->
+      location.addHistory(
+        LocationAttribute.LOCATION_PATH,
+        oldPath,
+        location.getPathHierarchy(),
+        getUsername(),
+        amendedDate,
+        linkedTransaction,
+      )
+    }
   }
 
   fun updateCoreLocationDetails(
@@ -102,6 +123,7 @@ class SharedLocationService(
       else -> false
     }
 
+    var pathsBefore: List<Pair<Location, String>> = emptyList()
     if (codeChanged || parentChanged) {
       val newCode = patchLocationRequest.code ?: locationToUpdate.getLocationCode()
 
@@ -115,6 +137,9 @@ class SharedLocationService(
       }
 
       checkParentValid(theParent, newCode, locationToUpdate.prisonId)
+
+      // Taken before the parent or code changes, so the full code of each location can be recorded before and after
+      pathsBefore = locationToUpdate.pathsOfThisAndBelow()
 
       if (parentChanged && theParent?.id == locationToUpdate.id) throw ValidationException("Cannot set parent to self")
       locationToUpdate.setParent(theParent)
@@ -130,7 +155,7 @@ class SharedLocationService(
         )
       }
     }
-    return UpdatedSummary(codeChanged = codeChanged, oldParent = oldParent, parentChanged = parentChanged)
+    return UpdatedSummary(codeChanged = codeChanged, oldParent = oldParent, parentChanged = parentChanged, pathsBefore = pathsBefore)
   }
 
   fun reactivate(

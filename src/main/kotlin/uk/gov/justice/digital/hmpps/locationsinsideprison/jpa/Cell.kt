@@ -241,8 +241,8 @@ class Cell(
     applyNonResidentialCellTypeUpdate(convertedCellType, otherConvertedCellType, userOrSystemInContext, clock, linkedTransaction)
     addHistory(
       LocationAttribute.LOCATION_TYPE,
-      locationType.name,
-      getDerivedLocationType().name,
+      locationType.description,
+      getDerivedLocationType().description,
       userOrSystemInContext,
       LocalDateTime.now(clock),
       linkedTransaction,

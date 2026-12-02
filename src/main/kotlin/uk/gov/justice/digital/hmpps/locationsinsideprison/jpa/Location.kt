@@ -346,6 +346,9 @@ abstract class Location(
 
   fun findLocation(key: String) = findSubLocations().find { it.getKey() == key }
 
+  /** Each of this location and every location below it, with its current full code (path) */
+  fun pathsOfThisAndBelow(): List<Pair<Location, String>> = (listOf(this) + findSubLocations()).map { it to it.getPathHierarchy() }
+
   fun findSubLocations(parentsAfterChildren: Boolean = false): List<Location> {
     val subLocations = mutableListOf<Location>()
 

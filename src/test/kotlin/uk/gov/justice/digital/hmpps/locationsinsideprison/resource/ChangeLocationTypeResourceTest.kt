@@ -90,7 +90,7 @@ class ChangeLocationTypeResourceTest : CommonDataTestBase() {
         .filter { it.attributeName == LocationAttribute.LOCATION_TYPE }
         .map { Triple(it.oldValue, it.newValue, it.linkedTransaction?.txEndTime) }
     }!!
-    assertThat(typeChanges.map { it.first to it.second }).containsExactly("Cell" to "Holding Area")
+    assertThat(typeChanges.map { it.first to it.second }).containsExactly("Cell" to "Holding area")
     assertThat(typeChanges.single().third).isNotNull()
   }
 
