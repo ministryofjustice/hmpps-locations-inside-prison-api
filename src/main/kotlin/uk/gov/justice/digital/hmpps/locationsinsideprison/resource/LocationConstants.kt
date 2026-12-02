@@ -212,7 +212,6 @@ class LocationConstants(
   @ResponseBody
   fun nonResidentialServiceTypeConstants(): Map<String, List<Constant>> = mapOf(
     "nonResidentialServiceTypes" to ServiceType.entries.sortedBy { it.sequence }
-      .filterNot { it.withdrawn }
       .map {
         Constant(
           key = it.name,

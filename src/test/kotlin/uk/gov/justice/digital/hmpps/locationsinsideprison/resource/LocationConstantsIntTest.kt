@@ -1261,7 +1261,7 @@ class LocationConstantsIntTest : SqsIntegrationTestBase() {
       }
 
       @Test
-      fun `withdrawn service types are not listed`() {
+      fun `Video enabled is no longer listed`() {
         webTestClient.get().uri("/constants/service-family-types")
           .headers(setAuthorisation(roles = listOf("ROLE_READ_LOCATION_REFERENCE_DATA")))
           .exchange()
