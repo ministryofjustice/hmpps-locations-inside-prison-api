@@ -33,14 +33,12 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.ServiceType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.TransactionType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.LocationRepository
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.NonResidentialLocationRepository
-import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.excludeByCode
-import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.excludePropertyStorage
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.filterByIsLeaf
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.filterByLocalName
-import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.filterByPrisonId
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.filterByServiceTypes
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.filterByStatusesTreatingHiddenAsArchived
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.filterByTypes
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.specification.filterToNonResidentialList
 import uk.gov.justice.digital.hmpps.locationsinsideprison.resource.DuplicateNonResidentialLocalNameInPrisonException
 import uk.gov.justice.digital.hmpps.locationsinsideprison.resource.LocationCannotBeHiddenFromListException
 import uk.gov.justice.digital.hmpps.locationsinsideprison.resource.LocationNotFoundException
@@ -1030,14 +1028,7 @@ class NonResidentialService(
 
     val specification = Specification.allOf(
       buildList {
-        add(filterByPrisonId(prisonId))
-        if (filterParents) {
-          add(filterByIsLeaf())
-        }
-        add(excludeByCode("RTU"))
-        if (!includeProperty) {
-          add(excludePropertyStorage())
-        }
+        add(filterToNonResidentialList(prisonId = prisonId, filterParents = filterParents, includeProperty = includeProperty))
 
         searchByLocalName?.let {
           add(filterByLocalName(it))

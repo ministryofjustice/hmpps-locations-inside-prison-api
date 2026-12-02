@@ -20,17 +20,44 @@ fun filterByLocalName(localName: String) = NonResidentialLocation::localName.bui
  * Locations with no child location still in use (active or inactive). A child that has been archived does
  * not count, so a location whose children have all been archived is treated as a leaf. This is the same
  * rule as [NonResidentialLocation.isLeafLevel], so the list and the location's own details agree (MAPB-1209).
+ *
+ * The children are counted and the count compared with zero, rather than using NOT EXISTS, so that the check
+ * stays a lookup through the parent_id index even inside an OR, as the list counts use it. Postgres can turn
+ * an EXISTS inside an OR into a read of the whole location table (see [excludePropertyStorage], MAPB-1211).
  */
 fun filterByIsLeaf(): Specification<NonResidentialLocation> = Specification { root, query, cb ->
   val sub = query.subquery(Long::class.java)
   val child = sub.from(Location::class.java)
-  sub.select(cb.literal(1L))
+  sub.select(cb.count(child))
   sub.where(
     cb.equal(child.get<Location>("parent"), root),
     cb.notEqual(child.get<LocationStatus>("status"), LocationStatus.ARCHIVED),
   )
-  cb.not(cb.exists(sub))
+  cb.equal(sub, 0L)
 }
+
+/**
+ * The locations the non-residential locations list is drawn from, before any status, service, name or
+ * type filter: the prison's non-residential locations other than RTU, less property storage unless
+ * [includeProperty], and only leaf locations when [filterParents]. Shared by the list and its counts so
+ * that the two always agree.
+ */
+fun filterToNonResidentialList(
+  prisonId: String,
+  filterParents: Boolean = false,
+  includeProperty: Boolean = false,
+): Specification<NonResidentialLocation> = Specification.allOf(
+  buildList {
+    add(filterByPrisonId(prisonId))
+    if (filterParents) {
+      add(filterByIsLeaf())
+    }
+    add(excludeByCode("RTU"))
+    if (!includeProperty) {
+      add(excludePropertyStorage())
+    }
+  },
+)
 
 fun excludeByCode(code: String) = NonResidentialLocation::code.buildSpecForNotEqualTo(code)
 fun excludeByLocationType(locationType: LocationType) = NonResidentialLocation::locationType.buildSpecForNotEqualTo(locationType)
