@@ -907,16 +907,17 @@ open class ResidentialLocation(
 
     if (upsert is PatchResidentialLocationRequest) {
       upsert.locationType?.let {
-        this.locationType = it.baseType
-
+        // Record the history before changing the type: recording it after would give the same old and new value,
+        // and addHistory drops a change that changes nothing (MAPA-548)
         addHistory(
           LocationAttribute.LOCATION_TYPE,
           this.locationType.description,
-          it.description,
+          it.baseType.description,
           userOrSystemInContext,
           LocalDateTime.now(clock),
           linkedTransaction,
         )
+        this.locationType = it.baseType
       }
     }
 

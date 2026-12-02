@@ -391,7 +391,7 @@ class NonResidentialLocation(
         addHistory(
           LocationAttribute.LOCATION_TYPE,
           getDerivedLocationType().description,
-          upsert.locationType.description,
+          upsert.locationType.baseType.description,
           userOrSystemInContext,
           LocalDateTime.now(clock),
           linkedTransaction,

@@ -90,6 +90,8 @@ enum class LocationAttribute(
   // These are all returned as history changes
   STATUS(description = "Status", display = true, displayOrder = 0),
   LOCATION_CREATED(description = "Location created", display = true, displayOrder = 1),
+  LOCATION_PATH(description = "Location", display = true, displayOrder = 2),
+  LOCATION_TYPE(description = "Location type", display = true, displayOrder = 3),
   CERTIFICATION(description = "Certification", display = true, displayOrder = 5),
   ACCOMMODATION_TYPE(description = "Accommodation type", display = true, displayOrder = 10),
   USED_FOR(description = "Used for", display = true, displayOrder = 15),
@@ -114,7 +116,6 @@ enum class LocationAttribute(
 
   // These are recorded but not returned as history changes
   CODE(description = "Code"),
-  LOCATION_TYPE(description = "Location type"),
   RESIDENTIAL_HOUSING_TYPE(description = "Residential housing type"),
   PARENT_LOCATION(description = "Parent location"),
   ORDER_WITHIN_PARENT_LOCATION(description = "Order within parent location"),

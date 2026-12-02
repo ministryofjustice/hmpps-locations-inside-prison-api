@@ -1134,6 +1134,16 @@ class LocationNonResidentialResourceTest : CommonDataTestBase() {
                  ],
                  "changeHistory": [
                    {
+                     "attribute": "Location",
+                     "oldValues": ["Z-VISIT"],
+                     "newValues": ["Z-MEDICAL"]
+                   },
+                   {
+                     "attribute": "Location type",
+                     "oldValues": ["Visits"],
+                     "newValues": ["Appointments"]
+                   },
+                   {
                      "transactionType": "LOCATION_UPDATE_NON_RESI",
                      "attribute": "Use by service",
                      "oldValues": [
@@ -1543,6 +1553,16 @@ class LocationNonResidentialResourceTest : CommonDataTestBase() {
                     }
                  ],
                  "changeHistory": [
+                   {
+                     "attribute": "Location",
+                     "oldValues": ["Z-VISIT"],
+                     "newValues": ["Z-MEDICAL"]
+                   },
+                   {
+                     "attribute": "Location type",
+                     "oldValues": ["Visits"],
+                     "newValues": ["Appointments"]
+                   },
                    {
                       "attribute": "Use by service",
                       "oldValues": ["Official visits"],
