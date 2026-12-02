@@ -1124,16 +1124,6 @@ class LocationConstantsIntTest : SqsIntegrationTestBase() {
                       "editableInParent": false
                     },
                     "additionalInformation": "To report where a use of force incident took place."
-                  },
-                  {
-                    "key": "VIDEO_ENABLED",
-                    "description": "Video enabled",
-                    "attributes": {
-                      "serviceFamilyType": "VIDEO_LINK_APPOINTMENTS",
-                      "serviceFamilyDescription": "Book a video link",
-                      "editableInParent": true
-                    },
-                    "additionalInformation": "For rooms that can host any type of video meeting."
                   }
                 ]
               }
@@ -1211,11 +1201,6 @@ class LocationConstantsIntTest : SqsIntegrationTestBase() {
                       "key": "VIDEO_LINK",
                       "description": "Book a video link",
                       "additionalInformation": "For example, managing a court hearing or probation meeting via video link."
-                    },
-                    {
-                      "key": "VIDEO_ENABLED",
-                      "description": "Video enabled",
-                      "additionalInformation": "For rooms that can host any type of video meeting."
                     }
                   ]
                 },
@@ -1273,6 +1258,23 @@ class LocationConstantsIntTest : SqsIntegrationTestBase() {
             """.trimIndent(),
             JsonCompareMode.LENIENT,
           )
+      }
+
+      @Test
+      fun `withdrawn service types are not listed`() {
+        webTestClient.get().uri("/constants/service-family-types")
+          .headers(setAuthorisation(roles = listOf("ROLE_READ_LOCATION_REFERENCE_DATA")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.serviceFamilyTypes[?(@.key == 'VIDEO_LINK_APPOINTMENTS')].values[*].key").isEqualTo("VIDEO_LINK")
+
+        webTestClient.get().uri("/constants/service-types")
+          .headers(setAuthorisation(roles = listOf("ROLE_READ_LOCATION_REFERENCE_DATA")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.nonResidentialServiceTypes[?(@.key == 'VIDEO_ENABLED')]").doesNotExist()
       }
     }
   }
