@@ -7,7 +7,9 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.web.reactive.function.client.WebClientResponseException
 import org.springframework.web.reactive.function.client.bodyToMono
+import reactor.core.publisher.Mono
 import java.time.LocalDate
 
 @Service
@@ -40,6 +42,22 @@ class PrisonerSearchService(
 
     return prisonersInPrison
   }
+
+  /**
+   * Where one prisoner is, or null if Prisoner Search does not know the prisoner number. Only the fields needed are
+   * asked for: this works for any prisoner Prisoner Search holds, including released ones whose other details may be
+   * missing.
+   */
+  fun getPrisonerCellLocation(prisonerNumber: String): PrisonerCellLocation? = prisonerSearchWebClient
+    .get()
+    .uri(
+      "/prisoner/{prisonerNumber}?responseFields={responseFields}",
+      mapOf("prisonerNumber" to prisonerNumber, "responseFields" to PrisonerCellLocation.RESPONSE_FIELDS),
+    )
+    .retrieve()
+    .bodyToMono<PrisonerCellLocation>()
+    .onErrorResume(WebClientResponseException.NotFound::class.java) { Mono.empty() }
+    .block()
 
   /**
    * Search locations for prisoners
@@ -79,6 +97,17 @@ class PrisonerSearchService(
       .content
 
     return prisonersInLocations
+  }
+}
+
+data class PrisonerCellLocation(
+  val prisonerNumber: String,
+  val prisonId: String? = null,
+  val inOutStatus: String? = null,
+  val cellLocation: String? = null,
+) {
+  companion object {
+    const val RESPONSE_FIELDS = "prisonerNumber,prisonId,inOutStatus,cellLocation"
   }
 }
 

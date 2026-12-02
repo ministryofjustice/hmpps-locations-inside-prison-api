@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.test.json.JsonCompareMode
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.CommonDataTestBase
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.EXPECTED_USERNAME
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonerCellLocation
 import uk.gov.justice.hmpps.test.kotlin.auth.WithMockAuthUser
 @WithMockAuthUser(username = EXPECTED_USERNAME)
 class PrisonerLocationResourceTest : CommonDataTestBase() {
@@ -282,6 +283,193 @@ class PrisonerLocationResourceTest : CommonDataTestBase() {
           ]
           """,
             JsonCompareMode.LENIENT,
+          )
+      }
+    }
+  }
+
+  @DisplayName("GET /prisoner-locations/prisoner/{prisonerNumber}")
+  @Nested
+  inner class PrisonerCurrentLocationTest {
+    private val prisonerNumber = "A0100AA"
+
+    @Nested
+    inner class Security {
+
+      @Test
+      fun `access forbidden when no authority`() {
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf()))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("ROLE_BANANAS")))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Errors {
+
+      @Test
+      fun `bad request when the prisoner number is not valid`() {
+        webTestClient.get().uri("/prisoner-locations/prisoner/NOT-A-NUMBER")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `not found when Prisoner Search does not know the prisoner`() {
+        prisonerSearchMockServer.stubGetPrisonerError(prisonerNumber, 404)
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().isNotFound
+          .expectBody()
+          .jsonPath("$.userMessage").isEqualTo("Prisoner $prisonerNumber not found")
+      }
+
+      @Test
+      fun `fails rather than reporting not found when Prisoner Search is failing`() {
+        prisonerSearchMockServer.stubGetPrisonerError(prisonerNumber, 500)
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().is5xxServerError
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+
+      @Test
+      fun `returns the cell a prisoner is in`() {
+        prisonerSearchMockServer.stubGetPrisoner(
+          PrisonerCellLocation(prisonerNumber, prisonId = cell1.prisonId, inOutStatus = "IN", cellLocation = cell1.getPathHierarchy()),
+        )
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody().json(
+            """
+            {
+              "prisonerNumber": "$prisonerNumber",
+              "prisonId": "MDI",
+              "inOutStatus": "IN",
+              "cellLocation": "Z-1-001",
+              "locationId": "${cell1.id}",
+              "locationKey": "MDI-Z-1-001",
+              "locationType": "CELL"
+            }
+            """,
+            JsonCompareMode.STRICT,
+          )
+      }
+
+      @Test
+      fun `returns a virtual location as an area`() {
+        prisonerSearchMockServer.stubGetPrisoner(
+          PrisonerCellLocation(prisonerNumber, prisonId = tap.prisonId, inOutStatus = "OUT", cellLocation = "TAP"),
+        )
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody().json(
+            """
+            {
+              "prisonerNumber": "$prisonerNumber",
+              "prisonId": "MDI",
+              "inOutStatus": "OUT",
+              "cellLocation": "TAP",
+              "locationId": "${tap.id}",
+              "locationKey": "MDI-TAP",
+              "locationType": "AREA"
+            }
+            """,
+            JsonCompareMode.STRICT,
+          )
+      }
+
+      @Test
+      fun `returns no location for a prisoner who has been released`() {
+        prisonerSearchMockServer.stubGetPrisoner(
+          PrisonerCellLocation(prisonerNumber, prisonId = "OUT", inOutStatus = "OUT"),
+        )
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody().json(
+            """
+            {
+              "prisonerNumber": "$prisonerNumber",
+              "prisonId": "OUT",
+              "inOutStatus": "OUT"
+            }
+            """,
+            JsonCompareMode.STRICT,
+          )
+      }
+
+      @Test
+      fun `returns no location for a prisoner being transferred, whose other details are missing`() {
+        prisonerSearchMockServer.stubGetPrisoner(PrisonerCellLocation(prisonerNumber, prisonId = "TRN"))
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody().json(
+            """
+            {
+              "prisonerNumber": "$prisonerNumber",
+              "prisonId": "TRN"
+            }
+            """,
+            JsonCompareMode.STRICT,
+          )
+      }
+
+      @Test
+      fun `returns the cell from Prisoner Search but no location when the cell is not known`() {
+        prisonerSearchMockServer.stubGetPrisoner(
+          PrisonerCellLocation(prisonerNumber, prisonId = cell1.prisonId, inOutStatus = "IN", cellLocation = "Z-9-999"),
+        )
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody().json(
+            """
+            {
+              "prisonerNumber": "$prisonerNumber",
+              "prisonId": "MDI",
+              "inOutStatus": "IN",
+              "cellLocation": "Z-9-999"
+            }
+            """,
+            JsonCompareMode.STRICT,
           )
       }
     }
