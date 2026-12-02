@@ -1,7 +1,11 @@
--- MAPA-548: location type changes are now shown in a location's history. Converting a cell to a non-residential
--- room recorded the type by its code (for example CELL to ROOM) rather than its description (Cell to Room), as
--- every other type change does. Rewrite those values as descriptions so the history reads the same throughout.
-WITH location_type(code, description) AS (VALUES
+-- MAPA-548: location type changes are now shown in a location's history, so make the stored values consistent.
+-- 1. Converting a cell to a non-residential room recorded the type by its code (CELL, ROOM) rather than its description.
+-- 2. Other type changes took the new value from the residential or non-residential type lists, which capitalise
+--    some descriptions differently from the location type (for example "Holding Area" against "Holding area").
+-- Rewrite both as the location type description. Rows whose old and new values are then the same record a PATCH
+-- that sent the type the location already had: addHistory never stores a change that changes nothing, and only
+-- the mismatched capitalisation let these through, so they are removed rather than shown as false changes.
+WITH location_type_description(code, description) AS (VALUES
   ('WING', 'Wing'),
   ('SPUR', 'Spur'),
   ('LANDING', 'Landing'),
@@ -43,7 +47,12 @@ WITH location_type(code, description) AS (VALUES
   ('TABLE', 'Table')
 )
 UPDATE location_history h
-SET old_value = COALESCE((SELECT t.description FROM location_type t WHERE t.code = h.old_value), h.old_value),
-    new_value = COALESCE((SELECT t.description FROM location_type t WHERE t.code = h.new_value), h.new_value)
-WHERE h.attribute_name = 'LOCATION_TYPE'
-  AND (h.old_value IN (SELECT code FROM location_type) OR h.new_value IN (SELECT code FROM location_type));
+SET old_value = COALESCE((SELECT t.description FROM location_type_description t
+                          WHERE t.code = h.old_value OR lower(t.description) = lower(h.old_value) LIMIT 1), h.old_value),
+    new_value = COALESCE((SELECT t.description FROM location_type_description t
+                          WHERE t.code = h.new_value OR lower(t.description) = lower(h.new_value) LIMIT 1), h.new_value)
+WHERE h.attribute_name = 'LOCATION_TYPE';
+
+DELETE FROM location_history
+WHERE attribute_name = 'LOCATION_TYPE'
+  AND old_value = new_value;
