@@ -37,7 +37,8 @@ dependencies {
   implementation("com.fasterxml.uuid:java-uuid-generator:5.2.0")
   // springdoc 3.2.1+ moves to swagger-core 3 (jackson 3), which swagger-parser (used in OpenApiDocsTest) doesn't support yet
   implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
-  // DOMPurify CVE-2026-109344/109345/116802/116803/116804 - fixed in dompurify 3.4.17; remove once springdoc brings swagger-ui 5.35.1 or later
+  // DOMPurify CVE-2026-109344/109345/116802/116803/116804 - fixed in dompurify 3.4.17; remove once springdoc brings swagger-ui 5.35.1 or later.
+  // Keep in step with springdoc.swagger-ui.version in application.yml
   implementation("org.webjars:swagger-ui:5.36.0")
 
   testImplementation("uk.gov.justice.service.hmpps:hmpps-kotlin-spring-boot-starter-test:3.1.0")
