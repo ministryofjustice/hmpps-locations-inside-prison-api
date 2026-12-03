@@ -79,7 +79,7 @@ enum class ServiceFamilyType(
     key = name,
     description = description,
     values = ServiceType.entries.sortedBy { it.sequence }
-      .filter { it.serviceFamily == this && !it.withdrawn }
+      .filter { it.serviceFamily == this }
       .map { Constant(key = it.name, description = it.description, additionalInformation = it.additionalInformation) },
   )
 
@@ -99,11 +99,6 @@ enum class ServiceType(
    * hearing rooms by the ADJU location type and fails outright without one.
    */
   val locationTypePrecedence: Int = 99,
-  /**
-   * A withdrawn service is left out of the service type constants, so services stop offering it, but is still
-   * accepted and returned so that clients holding an older copy of the constants keep working. It is then removed.
-   */
-  val withdrawn: Boolean = false,
 ) {
   APPOINTMENT(description = "Appointments", NonResidentialUsageType.APPOINTMENT, ServiceFamilyType.ACTIVITIES_APPOINTMENTS, additionalInformation = "For example, a counselling session.", sequence = 1),
   PROGRAMMES_AND_ACTIVITIES(description = "Programmes and activities", NonResidentialUsageType.PROGRAMMES_ACTIVITIES, ServiceFamilyType.ACTIVITIES_APPOINTMENTS, additionalInformation = "For example, a workshop or lesson.", sequence = 2),
@@ -113,15 +108,4 @@ enum class ServiceType(
   INTERNAL_MOVEMENTS(description = "Internal movements", NonResidentialUsageType.MOVEMENT, ServiceFamilyType.INTERNAL_MOVEMENTS, additionalInformation = "To record the location of unlocked prisoners within this establishment.", sequence = 6),
   OFFICIAL_VISITS(description = "Official visits", NonResidentialUsageType.VISIT, ServiceFamilyType.OFFICIAL_VISITS, additionalInformation = "For example, arranging a face to face visit with a solicitor.", sequence = 7),
   USE_OF_FORCE(description = "Use of force", NonResidentialUsageType.OCCURRENCE, ServiceFamilyType.USE_OF_FORCE, additionalInformation = "To report where a use of force incident took place.", sequence = 8),
-
-  // MAPB-1208: never used by any service. Withdrawn first, then removed once clients' cached constants have expired.
-  VIDEO_ENABLED(description = "Video enabled", nonResidentialUsageType = null, ServiceFamilyType.VIDEO_LINK_APPOINTMENTS, additionalInformation = "For rooms that can host any type of video meeting.", sequence = 9, withdrawn = true),
-  ;
-
-  /**
-   * Cross-cutting services are DPS-only labels that are not derived from a NOMIS usage type or
-   * location type, so they must be preserved when a location is re-synced from NOMIS.
-   */
-  val crossCutting: Boolean
-    get() = nonResidentialUsageType == null && nonResidentialLocationType == null
 }

@@ -178,14 +178,14 @@ class NonResidentialLeafFilteringIntTest : CommonDataTestBase() {
         usageTypes = setOf(NonResidentialUsageType.OCCURRENCE),
       ),
     )
-    // VIDEO_ENABLED has no matching usage type, so this box has a service but no usage.
+    // VIDEO_LINK has no matching usage type, so this box has a service but no usage.
     repository.save(
       buildNonResidentialLocation(
         prisonId = "MDI",
         pathHierarchy = "VIDEOBOX",
         localName = "Video Box",
         locationType = LocationType.BOX,
-        serviceTypes = setOf(ServiceType.VIDEO_ENABLED),
+        serviceTypes = setOf(ServiceType.VIDEO_LINK),
       ),
     )
     // Only boxes and shelves are taken to be property storage; any other type with no usage is left alone.
