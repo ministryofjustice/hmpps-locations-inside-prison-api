@@ -4,12 +4,16 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import io.swagger.v3.oas.annotations.media.Schema
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.server.ResponseStatusException
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.LocationStatus
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.AccommodationType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.Cell
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.Location
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.LocationType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.ResidentialLocation
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.VirtualLocationCode
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.VirtualResidentialLocation
@@ -39,6 +43,40 @@ class PrisonerLocationService(
   }
 
   fun prisonersInPrisonAllLocations(prisonId: String): List<Prisoner> = prisonerSearchService.getPrisonersInPrison(prisonId)
+
+  /**
+   * Where one prisoner is now (MAPA-549). Prisoner Search says which prison and cell; the location itself comes from
+   * here. Reception, court, temporary absence and cell swap are virtual locations, so they resolve like any other.
+   *
+   * A prisoner with no cell (released, prisonId OUT, or being transferred, TRN) has no location here, and nor does one
+   * whose cell is not found, so the location fields are left empty rather than failing: the caller still gets the
+   * prison and cell Prisoner Search holds.
+   *
+   * Not run in a transaction, so no database connection is held while waiting for Prisoner Search.
+   */
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  fun prisonerCurrentLocation(prisonerNumber: String): PrisonerCurrentLocation {
+    val prisoner = prisonerSearchService.getPrisonerCellLocation(prisonerNumber)
+      ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Prisoner $prisonerNumber not found")
+
+    val location = if (!prisoner.prisonId.isNullOrBlank() && !prisoner.cellLocation.isNullOrBlank()) {
+      locationRepository.findOneByPrisonIdAndPathHierarchy(prisoner.prisonId, prisoner.cellLocation).also {
+        if (it == null) log.info("Prisoner Search cell location {} {} is not a known location", prisoner.prisonId, prisoner.cellLocation)
+      }
+    } else {
+      null
+    }
+
+    return PrisonerCurrentLocation(
+      prisonerNumber = prisoner.prisonerNumber,
+      prisonId = prisoner.prisonId,
+      inOutStatus = prisoner.inOutStatus,
+      cellLocation = prisoner.cellLocation,
+      locationId = location?.id,
+      locationKey = location?.getKey(),
+      locationType = location?.getDerivedLocationType(),
+    )
+  }
 
   fun prisonersInLocations(key: String): List<PrisonerLocation> {
     val location = locationRepository.findOneByKey(key)
@@ -140,4 +178,23 @@ data class PrisonerLocation(
   val cellLocation: String,
   @param:Schema(description = "list of prisoners in the cell", required = true)
   val prisoners: List<Prisoner>,
+)
+
+@Schema(description = "Where a prisoner is now")
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class PrisonerCurrentLocation(
+  @param:Schema(description = "Prisoner number", example = "A1234AA", required = true)
+  val prisonerNumber: String,
+  @param:Schema(description = "Prison the prisoner is in, as held by Prisoner Search. OUT if released, TRN if being transferred", example = "BWI", required = false)
+  val prisonId: String?,
+  @param:Schema(description = "Whether the prisoner is in the prison or out, for example at court", example = "IN", required = false)
+  val inOutStatus: String? = null,
+  @param:Schema(description = "Cell location as held by Prisoner Search, without the prison", example = "B-A1-104", required = false)
+  val cellLocation: String? = null,
+  @param:Schema(description = "ID of the location. Not returned if the location is not found", example = "de91dfa7-821f-4552-a427-bf2f32eafeb0", required = false)
+  val locationId: UUID? = null,
+  @param:Schema(description = "Full location key, including the prison. Not returned if the location is not found", example = "BWI-B-A1-104", required = false)
+  val locationKey: String? = null,
+  @param:Schema(description = "Type of location. Reception, court, temporary absence and cell swap are usually AREA. Not returned if the location is not found", example = "CELL", required = false)
+  val locationType: LocationType? = null,
 )

@@ -121,4 +121,47 @@ class PrisonerLocationResource(
     @PathVariable
     prisonId: String,
   ) = prisonerLocationService.prisonersInPrison(prisonId = prisonId)
+
+  @GetMapping("/prisoner/{prisonerNumber}")
+  @ResponseStatus(HttpStatus.OK)
+  @PreAuthorize("hasRole('VIEW_PRISONER_LOCATIONS')")
+  @Operation(
+    summary = "Returns where one prisoner is now",
+    description = """Returns the prison and location a prisoner is in now, taken from Prisoner Search and this service.
+      For looking up individual prisoners after they move: to get everyone in a prison use /prisoner-locations/prison/{prisonId}.
+      The location fields are left out if the prisoner has no cell (for example after release or during a transfer) or their cell is not a known location.
+      Requires role VIEW_PRISONER_LOCATIONS""",
+    responses = [
+      ApiResponse(
+        responseCode = "200",
+        description = "Returns the prisoner's current location",
+      ),
+      ApiResponse(
+        responseCode = "400",
+        description = "Prisoner number is not valid",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Missing required role. Requires the VIEW_PRISONER_LOCATIONS role",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "Prisoner not found",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  fun getPrisonerCurrentLocation(
+    @Schema(description = "Prisoner number", example = "A1234AA", required = true)
+    @Pattern(regexp = "^[A-Z][0-9]{4}[A-Z]{2}$", message = "Prisoner number must be in the format A1234AA")
+    @PathVariable
+    prisonerNumber: String,
+  ) = prisonerLocationService.prisonerCurrentLocation(prisonerNumber)
 }

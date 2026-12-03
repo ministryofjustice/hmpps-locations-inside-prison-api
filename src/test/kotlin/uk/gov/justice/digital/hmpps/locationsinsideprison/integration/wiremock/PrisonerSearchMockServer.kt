@@ -13,6 +13,7 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.service.AttributeQuery
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.AttributeSearch
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.Matcher
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.Prisoner
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonerCellLocation
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.SearchResult
 import java.time.LocalDate
 
@@ -89,6 +90,37 @@ class PrisonerSearchMockServer : WireMockServer(WIREMOCK_PORT) {
             .withHeader("Content-Type", "application/json")
             .withBody(mapper.writeValueAsBytes(result))
             .withStatus(200),
+        ),
+    )
+  }
+
+  fun stubGetPrisoner(prisoner: PrisonerCellLocation) {
+    stubFor(
+      get(urlPathMatching("/prisoner/${prisoner.prisonerNumber}"))
+        .willReturn(
+          aResponse()
+            .withHeader("Content-Type", "application/json")
+            .withBody(mapper.writeValueAsBytes(prisoner))
+            .withStatus(200),
+        ),
+    )
+  }
+
+  fun stubGetPrisonerEmpty(prisonerNumber: String) {
+    stubFor(
+      get(urlPathMatching("/prisoner/$prisonerNumber"))
+        .willReturn(aResponse().withStatus(200)),
+    )
+  }
+
+  fun stubGetPrisonerError(prisonerNumber: String, status: Int) {
+    stubFor(
+      get(urlPathMatching("/prisoner/$prisonerNumber"))
+        .willReturn(
+          aResponse()
+            .withHeader("Content-Type", "application/json")
+            .withBody("""{"status": $status, "userMessage": "Error for $prisonerNumber"}""")
+            .withStatus(status),
         ),
     )
   }
