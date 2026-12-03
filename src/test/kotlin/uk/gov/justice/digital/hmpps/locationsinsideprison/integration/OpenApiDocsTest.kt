@@ -30,6 +30,20 @@ class OpenApiDocsTest : SqsIntegrationTestBase() {
   }
 
   @Test
+  fun `swagger ui page and its initializer are served`() {
+    webTestClient.get()
+      .uri("/swagger-ui/index.html")
+      .exchange()
+      .expectStatus().isOk
+
+    webTestClient.get()
+      .uri("/swagger-ui/swagger-initializer.js")
+      .exchange()
+      .expectStatus().isOk
+      .expectBody(String::class.java).value { assertThat(it).contains("/v3/api-docs/swagger-config") }
+  }
+
+  @Test
   fun `open api docs redirect to correct page`() {
     webTestClient.get()
       .uri("/swagger-ui.html")

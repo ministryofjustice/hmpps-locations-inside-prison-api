@@ -95,3 +95,10 @@ management:
     info:
       cache:
         time-to-live: 2000ms
+
+springdoc:
+  swagger-ui:
+    # springdoc serves the UI from webjars/swagger-ui/<version>/ using the version it was built with (5.34.0 for
+    # springdoc 3.2.0). We pin a newer org.webjars:swagger-ui in build.gradle.kts for CVEs, so this must match that
+    # pin or /swagger-ui/index.html 404s. Remove both when springdoc brings swagger-ui 5.35.1 or later.
+    version: 5.36.0
