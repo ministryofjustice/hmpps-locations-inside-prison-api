@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.test.json.JsonCompareMode
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.CommonDataTestBase
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.EXPECTED_USERNAME
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.LocationType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonerCellLocation
 import uk.gov.justice.hmpps.test.kotlin.auth.WithMockAuthUser
 @WithMockAuthUser(username = EXPECTED_USERNAME)
@@ -344,6 +345,16 @@ class PrisonerLocationResourceTest : CommonDataTestBase() {
       }
 
       @Test
+      fun `fails rather than reporting not found when Prisoner Search returns nothing`() {
+        prisonerSearchMockServer.stubGetPrisonerEmpty(prisonerNumber)
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().is5xxServerError
+      }
+
+      @Test
       fun `fails rather than reporting not found when Prisoner Search is failing`() {
         prisonerSearchMockServer.stubGetPrisonerError(prisonerNumber, 500)
 
@@ -407,6 +418,23 @@ class PrisonerLocationResourceTest : CommonDataTestBase() {
             """,
             JsonCompareMode.STRICT,
           )
+      }
+
+      @Test
+      fun `returns the stored type of a virtual location, as synced from NOMIS`() {
+        cswap.locationType = LocationType.HOLDING_AREA
+        repository.saveAndFlush(cswap)
+        prisonerSearchMockServer.stubGetPrisoner(
+          PrisonerCellLocation(prisonerNumber, prisonId = cswap.prisonId, inOutStatus = "IN", cellLocation = "CSWAP"),
+        )
+
+        webTestClient.get().uri("/prisoner-locations/prisoner/$prisonerNumber")
+          .headers(setAuthorisation(roles = listOf("VIEW_PRISONER_LOCATIONS")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.locationKey").isEqualTo("${cswap.prisonId}-CSWAP")
+          .jsonPath("$.locationType").isEqualTo("HOLDING_AREA")
       }
 
       @Test

@@ -56,6 +56,7 @@ class PrisonerSearchService(
     )
     .retrieve()
     .bodyToMono<PrisonerCellLocation>()
+    .switchIfEmpty(Mono.error { IllegalStateException("Prisoner Search returned no prisoner for $prisonerNumber") })
     .onErrorResume(WebClientResponseException.NotFound::class.java) { Mono.empty() }
     .block()
 

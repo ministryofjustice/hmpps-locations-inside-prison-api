@@ -61,7 +61,7 @@ class PrisonerLocationService(
 
     val location = if (!prisoner.prisonId.isNullOrBlank() && !prisoner.cellLocation.isNullOrBlank()) {
       locationRepository.findOneByPrisonIdAndPathHierarchy(prisoner.prisonId, prisoner.cellLocation).also {
-        if (it == null) log.info("Prisoner {} is in {} {}, which is not a known location", prisonerNumber, prisoner.prisonId, prisoner.cellLocation)
+        if (it == null) log.info("Prisoner Search cell location {} {} is not a known location", prisoner.prisonId, prisoner.cellLocation)
       }
     } else {
       null

@@ -106,6 +106,13 @@ class PrisonerSearchMockServer : WireMockServer(WIREMOCK_PORT) {
     )
   }
 
+  fun stubGetPrisonerEmpty(prisonerNumber: String) {
+    stubFor(
+      get(urlPathMatching("/prisoner/$prisonerNumber"))
+        .willReturn(aResponse().withStatus(200)),
+    )
+  }
+
   fun stubGetPrisonerError(prisonerNumber: String, status: Int) {
     stubFor(
       get(urlPathMatching("/prisoner/$prisonerNumber"))
