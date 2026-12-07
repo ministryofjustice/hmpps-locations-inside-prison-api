@@ -148,7 +148,6 @@ column_ref,code,description,notes
 "service_usage.service_type","INTERNAL_MOVEMENTS","Internal movements",""
 "service_usage.service_type","OFFICIAL_VISITS","Official visits",""
 "service_usage.service_type","USE_OF_FORCE","Use of force",""
-"service_usage.service_type","VIDEO_ENABLED","Video enabled",""
 "non_residential_usage.usage_type","ADJUDICATION_HEARING","Adjudication hearing","legacy NOMIS classification, superseded by service_usage.service_type"
 "non_residential_usage.usage_type","APPOINTMENT","Appointment","legacy NOMIS classification, superseded by service_usage.service_type"
 "non_residential_usage.usage_type","MOVEMENT","Movement","legacy NOMIS classification, superseded by service_usage.service_type"
