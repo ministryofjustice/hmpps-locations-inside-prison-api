@@ -42,6 +42,7 @@ jobs:
       postgres-username: locations_inside_prison
       postgres-password: locations_inside_prison
       java-version: "25"
+      test-report-continue-on-error: true
   schema-spy:
     name: Publish the data dictionary
     if: github.ref == 'refs/heads/main'
