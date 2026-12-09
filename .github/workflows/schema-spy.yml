@@ -54,7 +54,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Java
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: ${{ inputs.java_version }}
@@ -73,7 +73,7 @@ jobs:
             --tests uk.gov.justice.digital.hmpps.locationsinsideprison.integration.ExportReferenceData
 
       - name: Generate database schema report
-        uses: ministryofjustice/hmpps-github-shared-actions/.github/actions/database_schema_report@cd6fbead3223fc36e047987f45af2ffacfd41c70 # v1.1.6
+        uses: ministryofjustice/hmpps-github-shared-actions/.github/actions/database_schema_report@a72e9a2ee67d147544c72b40f576e27de7d1e0d3 # v1.1.11
         with:
           database_name: ${{ inputs.database_name }}
           schema: ${{ inputs.database_schema }}
