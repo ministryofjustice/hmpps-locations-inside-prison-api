@@ -388,4 +388,3 @@ Consequences of this split, which the threat model should reason about:
 - **HMPPS Audit is disabled on both UIs** in every environment (`AUDIT_ENABLED: "false"`). The API audits independently via its own SQS queue.
 - ModSecurity is **`On`** at both UI ingresses, with identical rule configuration, and runs in **`DetectionOnly`** mode on the API.
 - Neither UI nor the API applies application-level rate limiting.
-- The `train` environment differs materially: Prisoner Search and, for the residential UI, Manage Users and Prison API are served by an in-cluster WireMock sidecar that clones its stubs from GitHub at runtime, and SNS/SQS is served by LocalStack.
