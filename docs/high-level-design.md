@@ -318,10 +318,7 @@ MoJ Cloud Platform (EKS), via the `generic-service` Helm chart. All three compon
 | dev | `locations-inside-prison-api-dev.hmpps.service.justice.gov.uk` | `locations-inside-prison-dev.hmpps.service.justice.gov.uk` | `non-residential-locations-dev.hmpps.service.justice.gov.uk` |
 | preprod | `locations-inside-prison-api-preprod.hmpps.service.justice.gov.uk` | `locations-inside-prison-preprod.hmpps.service.justice.gov.uk` | `non-residential-locations-preprod.hmpps.service.justice.gov.uk` |
 | prod | `locations-inside-prison-api.hmpps.service.justice.gov.uk` | `locations-inside-prison.hmpps.service.justice.gov.uk` | `non-residential-locations.hmpps.service.justice.gov.uk` |
-| train | `locations-inside-prison-api-train.hmpps.service.justice.gov.uk` | `locations-inside-prison-train.hmpps.service.justice.gov.uk` | — |
 
 The UIs call the API over its **public hostname**, so that traffic leaves and re-enters the cluster rather than travelling over cluster-internal service DNS.
-
-`train` is a training environment with no real downstream data: Prisoner Search is served by a WireMock sidecar that clones its stubs from GitHub at runtime, SNS/SQS is served by LocalStack, and a `/reset-training` endpoint — blocked at the ingress and reachable only in-cluster — is called nightly by a CronJob.
 
 Monitoring is Azure Application Insights, Kibana, Prometheus and Alertmanager.
