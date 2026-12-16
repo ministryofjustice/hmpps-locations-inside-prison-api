@@ -368,12 +368,13 @@ class CellCertificateUploadProcessingService(
     }
 
     // Identify temporarily-inactive cells that still hold a working capacity as INACTIVE_TEMP so the
-    // certificate keeps their certified working capacity; clear the flag when the certified W/C is 0.
+    // certificate keeps their certified working capacity; clear the flag when the certified W/C is 0, unless the
+    // cell holds 0 as well, when there is no capacity to approve before it is reactivated.
     if (cell.isTemporarilyDeactivated()) {
       if (row.workingCapacity > 0 && !cell.isShortTermInactive()) {
         cell.markAsTemporarilyOffCellCert()
         changed = true
-      } else if (row.workingCapacity == 0 && cell.isShortTermInactive()) {
+      } else if (row.workingCapacity == 0 && cell.isShortTermInactive() && cell.holdsWorkingCapacity()) {
         cell.removeTemporarilyOffCellCert()
         changed = true
       }
@@ -494,6 +495,11 @@ class CellCertificateUploadProcessingService(
       approvalRequest = approvalRequest,
       signedOperationCapacity = signedOperationCapacityRepository.findByPrisonId(upload.prisonId)?.signedOperationCapacity ?: 0,
       certifiedCapacityOverrides = certifiedCapacityOverrides(upload),
+    )
+    // Rows in the upload have already set or cleared the marker, so this picks up the cells it did not list
+    cellCertificateService.clearTemporaryMarkerWhereCertifiedAtZero(
+      upload.prisonId,
+      cellCertificateService.certifiableCells(upload.prisonId),
     )
 
     upload.cellCertificateId = cellCertificate.id

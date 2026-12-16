@@ -350,6 +350,7 @@ class ApprovalDecisionService(
       linkedTransaction = linkedTransaction,
       comments = rejectCertificationRequest.comments,
     )
+    location?.let { cellCertificateService.clearTemporaryMarkerWhereCertifiedAtZero(approvalRequest.prisonId, it.cellLocations()) }
 
     telemetryClient.trackEvent(
       "certification-approval-rejected",
@@ -404,6 +405,7 @@ class ApprovalDecisionService(
       linkedTransaction = linkedTransaction,
       comments = withdrawCertificationRequest.comments,
     )
+    location?.let { cellCertificateService.clearTemporaryMarkerWhereCertifiedAtZero(approvalRequest.prisonId, it.cellLocations()) }
 
     telemetryClient.trackEvent(
       "certification-approval-withdrawn",
