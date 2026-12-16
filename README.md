@@ -79,9 +79,9 @@ Tear the database down with `docker compose -f docker-compose-schema-spy.yml dow
 done. Editing the comments migration while the container is still up gives a Flyway checksum mismatch
 on the next run.
 
-The stored procedures in `db/routines` and the seed data in `db/seed` and `db/training` are applied
-only under the `seed` and `train` profiles, so they are not on the default Flyway path and do not
-appear in the report. That is intentional — the report shows what `dev`, `preprod` and `prod` have.
+The stored procedures in `db/routines` and the seed data in `db/seed` are applied only under the
+`seed` profile, so they are not on the default Flyway path and do not appear in the report. That is
+intentional — the report shows what `dev`, `preprod` and `prod` have.
 
 ### Table and column descriptions
 
