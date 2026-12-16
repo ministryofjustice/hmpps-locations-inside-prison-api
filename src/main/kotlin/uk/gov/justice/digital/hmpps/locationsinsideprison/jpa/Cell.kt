@@ -137,6 +137,8 @@ class Cell(
 
   override fun isShortTermInactive(): Boolean = this.temporarilyOffCellCert
 
+  fun holdsWorkingCapacity(): Boolean = (getCurrentlyHeldWorkingCapacity() ?: 0) > 0
+
   fun getOldWorkingCapacity(): Int? = findPendingLeafLocation(true)?.currentWorkingCapacity ?: capacity?.workingCapacity
 
   fun getWorkingCapacity(includePending: Boolean = false): Int? = findPendingLeafLocation(includePending)?.workingCapacity ?: if (isActiveAndAllParentsActive() || (includePending && isDraft())) {

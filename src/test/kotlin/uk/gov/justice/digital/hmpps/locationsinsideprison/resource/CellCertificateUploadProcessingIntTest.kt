@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.CellCertificateUploadDto
+import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.InactiveStatus
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.LocationStatus
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.CommonDataTestBase
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.EXPECTED_USERNAME
@@ -16,6 +17,7 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.Capacity
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.Cell
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.ConvertedCellType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.DeactivatedReason
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.ResidentialLocation
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.SpecialistCellType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.cellcertupload.CellCertificateUpload
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.cellcertupload.CellCertificateUploadLocation
@@ -31,6 +33,7 @@ import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.Capacity as CapacityDto
 
 class CellCertificateUploadProcessingIntTest : CommonDataTestBase() {
 
@@ -717,6 +720,115 @@ class CellCertificateUploadProcessingIntTest : CommonDataTestBase() {
   }
 
   /** Certifies the inactive cell (holding 2 / 2 / 2) at a prison that requires approval. */
+  @Test
+  fun `a converted room does not make a wing certified at zero look temporarily inactive (MAPA-561)`() {
+    val office = saveConvertedCell("Z-2-030", ConvertedCellType.OFFICE)
+    deactivateWingZ()
+    assertThat(storedCellState(office.id!!).temporarilyOffCellCert).isFalse()
+
+    // rooms marked before this was corrected still hold the marker
+    TransactionTemplate(transactionManager).executeWithoutResult {
+      cellRepository.findById(office.id!!).get().temporarilyOffCellCert = true
+    }
+
+    postCellCertificateUpdate(
+      listOf(cell1, cell2).associate {
+        it.getKey() to CellCapacityUpdateDetail(maxCapacity = 2, workingCapacity = 0, certifiedNormalAccommodation = 2)
+      },
+    )
+    awaitUploadFinished()
+
+    assertThat(wingZInactiveStatus()).isEqualTo(InactiveStatus.INACTIVE_MATCHING_CELL_CERT)
+  }
+
+  @Test
+  fun `a cell left off the upload and certified at zero is no longer marked as temporarily inactive (MAPA-561)`() {
+    prisonerSearchMockServer.stubSearchByLocations("MDI", listOf(cell1.getPathHierarchy()), false)
+    prisonerSearchMockServer.stubSearchByLocations("MDI", listOf(cell2.getPathHierarchy()), false)
+    postCellCertificateUpdate(
+      listOf(cell1, cell2).associate {
+        it.getKey() to CellCapacityUpdateDetail(maxCapacity = 2, workingCapacity = 0, certifiedNormalAccommodation = 2)
+      },
+    )
+    awaitUploadCount(finished = 1)
+    deactivateWingZ()
+    assertThat(wingZInactiveStatus()).isEqualTo(InactiveStatus.INACTIVE_TEMP)
+
+    postCellCertificateUpdate(
+      mapOf(cell1.getKey() to CellCapacityUpdateDetail(maxCapacity = 2, workingCapacity = 0, certifiedNormalAccommodation = 2)),
+    )
+    awaitUploadCount(finished = 2)
+
+    assertThat(storedCellState(cell2.id!!).temporarilyOffCellCert).isFalse()
+    assertThat(storedCellState(cell2.id!!).workingCapacity).isEqualTo(2)
+    assertThat(wingZInactiveStatus()).isEqualTo(InactiveStatus.INACTIVE_MATCHING_CELL_CERT)
+  }
+
+  @Test
+  fun `cells holding no working capacity do not change the status of a wing certified at zero (MAPA-561)`() {
+    val listedCell = saveCellHoldingNoPrisoners("Z-2-031")
+    val omittedCell = saveCellHoldingNoPrisoners("Z-2-032")
+    deactivateWingZ()
+
+    postCellCertificateUpdate(
+      listOf(cell1, cell2).associate {
+        it.getKey() to CellCapacityUpdateDetail(maxCapacity = 2, workingCapacity = 0, certifiedNormalAccommodation = 2)
+      } + (listedCell.getKey() to CellCapacityUpdateDetail(maxCapacity = 2, workingCapacity = 0, certifiedNormalAccommodation = 0)),
+    )
+    awaitUploadFinished()
+
+    assertThat(storedCellState(listedCell.id!!).temporarilyOffCellCert).isFalse()
+    assertThat(storedCellState(omittedCell.id!!).temporarilyOffCellCert).isTrue()
+    assertThat(wingZInactiveStatus()).isEqualTo(InactiveStatus.INACTIVE_MATCHING_CELL_CERT)
+  }
+
+  @Test
+  fun `an inactive cell certified at zero cannot be given a working capacity without approval (MAPA-561)`() {
+    val cell = saveCellHoldingNoPrisoners("Z-2-031")
+    deactivateWingZ()
+    postCellCertificateUpdate(
+      mapOf(cell.getKey() to CellCapacityUpdateDetail(maxCapacity = 2, workingCapacity = 0, certifiedNormalAccommodation = 0)),
+    )
+    awaitUploadFinished()
+    TransactionTemplate(transactionManager).executeWithoutResult {
+      configurationRepository.findById("MDI").get().certificationApprovalRequired = true
+    }
+
+    webTestClient.put().uri("/locations/bulk/reactivate")
+      .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+      .header("Content-Type", "application/json")
+      .bodyValue(
+        jsonString(
+          ReactivateLocationsRequest(
+            locations = mapOf(
+              cell.id!! to ReactivationDetail(capacity = CapacityDto(workingCapacity = 2, maxCapacity = 2, certifiedNormalAccommodation = 2)),
+            ),
+          ),
+        ),
+      )
+      .exchange()
+      .expectStatus().is4xxClientError
+
+    assertThat(storedCellState(cell.id!!).workingCapacity).isEqualTo(0)
+  }
+
+  /** Marks the wing as temporarily inactive directly, which leaves the cells as they were before MAPA-561. */
+  private fun deactivateWingZ() {
+    TransactionTemplate(transactionManager).executeWithoutResult {
+      repository.findById(wingZ.id!!).get().temporarilyDeactivate(
+        deactivatedReason = DeactivatedReason.REFURBISHMENT,
+        deactivatedDate = LocalDateTime.now(clock),
+        shortTermDeactivation = true,
+        linkedTransaction = linkedTransaction,
+        userOrSystemInContext = EXPECTED_USERNAME,
+      )
+    }
+  }
+
+  private fun wingZInactiveStatus(): InactiveStatus? = TransactionTemplate(transactionManager).execute {
+    (repository.findById(wingZ.id!!).get() as ResidentialLocation).getInactiveStatus()
+  }
+
   private fun certifyInactiveCellB3001(workingCapacity: Int) {
     TransactionTemplate(transactionManager).executeWithoutResult {
       configurationRepository.findById("MDI").get().certificationApprovalRequired = true

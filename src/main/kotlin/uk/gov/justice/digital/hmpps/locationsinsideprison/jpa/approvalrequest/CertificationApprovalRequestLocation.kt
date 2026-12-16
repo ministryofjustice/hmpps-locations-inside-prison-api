@@ -84,7 +84,7 @@ open class CertificationApprovalRequestLocation(
 
   @Column(nullable = true)
   @Enumerated(EnumType.STRING)
-  private val convertedCellType: ConvertedCellType? = null,
+  open val convertedCellType: ConvertedCellType? = null,
 
   @OneToMany(fetch = FetchType.LAZY, cascade = [CascadeType.ALL], orphanRemoval = true)
   @JoinColumn(name = "parent_location_id")

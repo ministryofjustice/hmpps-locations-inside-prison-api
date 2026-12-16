@@ -312,7 +312,11 @@ class ApprovalDecisionService(
 
   private fun buildReactivationDetail(
     approvalChangeLocation: CertificationApprovalRequestLocation,
-  ): ReactivationDetail? = if (approvalChangeLocation.reactivateThisLocation) {
+  ): ReactivationDetail? = if (approvalChangeLocation.reactivateThisLocation && approvalChangeLocation.convertedCellType != null) {
+    // A room converted from a cell holds no capacity, so there is none to set. It is still included so that a landing
+    // made up only of converted rooms comes back into use.
+    ReactivationDetail()
+  } else if (approvalChangeLocation.reactivateThisLocation) {
     ReactivationDetail(
       specialistCellTypes = approvalChangeLocation.getSpecialistCellTypesFromList()?.toSet(),
       capacity = Capacity(
@@ -350,6 +354,7 @@ class ApprovalDecisionService(
       linkedTransaction = linkedTransaction,
       comments = rejectCertificationRequest.comments,
     )
+    location?.let { cellCertificateService.clearTemporaryMarkerWhereCertifiedAtZero(approvalRequest.prisonId, it.cellLocations()) }
 
     telemetryClient.trackEvent(
       "certification-approval-rejected",
@@ -404,6 +409,7 @@ class ApprovalDecisionService(
       linkedTransaction = linkedTransaction,
       comments = withdrawCertificationRequest.comments,
     )
+    location?.let { cellCertificateService.clearTemporaryMarkerWhereCertifiedAtZero(approvalRequest.prisonId, it.cellLocations()) }
 
     telemetryClient.trackEvent(
       "certification-approval-withdrawn",

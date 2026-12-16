@@ -1175,6 +1175,133 @@ class CertificationApprovalResourceTest : CommonDataTestBase() {
     }
 
     @Test
+    fun `deactivating a wing already certified at zero without approval still needs approval to reactivate it (MAPA-561)`() {
+      liveWingCertifiedAtZero()
+
+      val deactivatedWing = deactivateLocation(leedsWing, DeactivatedReason.REFURBISHMENT)
+
+      assertThat(deactivatedWing.pendingApprovalRequestId).isNull()
+      assertThat(deactivatedWing.currentCellCertificate!!.workingCapacity).isEqualTo(0)
+      assertThat(deactivatedWing.inactiveStatus).isEqualTo(InactiveStatus.INACTIVE_MATCHING_CELL_CERT)
+      assertThat(leedsWing.cellLocations().map { storedCellState(it.id!!).temporarilyOffCellCert }).containsOnly(false)
+
+      // it cannot be reactivated directly, but approval to reactivate it can be requested
+      webTestClient.put().uri("/locations/${leedsWing.id}/reactivate?cascade-reactivation=true")
+        .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+        .exchange()
+        .expectStatus().is4xxClientError
+      webTestClient.put().uri("/certification/location/reactivation-request-approval")
+        .headers(setAuthorisation(roles = listOf("ROLE_LOCATION_CERTIFICATION"), scopes = listOf("write")))
+        .header("Content-Type", "application/json")
+        .bodyValue(jsonString(ReactivationLocationsApprovalRequest(topLevelLocationId = leedsWing.id!!, cascadeReactivation = true)))
+        .exchange()
+        .expectStatus().isOk
+    }
+
+    @Test
+    fun `rejecting a deactivation request does not make cells certified at zero temporarily inactive (MAPA-561)`() {
+      liveWingCertifiedAtZero()
+      val pendingWing = deactivateLocation(
+        leedsWing,
+        DeactivatedReason.REFURBISHMENT,
+        requiresApproval = true,
+        reasonForChange = "Refurbishing the wing",
+      )
+
+      webTestClient.put().uri("/certification/location/reject")
+        .headers(setAuthorisation(roles = listOf("ROLE_LOCATION_CERTIFICATION")))
+        .header("Content-Type", "application/json")
+        .bodyValue(
+          jsonString(
+            RejectCertificationRequestDto(
+              approvalRequestReference = pendingWing.pendingApprovalRequestId!!,
+              comments = "Already reduced",
+            ),
+          ),
+        )
+        .exchange()
+        .expectStatus().isOk
+
+      assertThat(leedsWing.cellLocations().map { storedCellState(it.id!!).temporarilyOffCellCert }).containsOnly(false)
+    }
+
+    @Test
+    fun `a landing made up only of converted rooms can be reactivated without approval (MAPA-561)`() {
+      val landing = convertFirstLandingToRooms()
+
+      assertThat(deactivateLocation(landing, DeactivatedReason.REFURBISHMENT).inactiveStatus).isEqualTo(InactiveStatus.INACTIVE_TEMP)
+
+      webTestClient.put().uri("/locations/${landing.id}/reactivate?cascade-reactivation=true")
+        .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+        .exchange()
+        .expectStatus().isOk
+        .expectBody()
+        .jsonPath("$.status").isEqualTo(DerivedLocationStatus.ACTIVE.name)
+    }
+
+    @Test
+    fun `approving the reactivation of a wing brings back a landing made up only of converted rooms (MAPA-561)`() {
+      val landing = convertFirstLandingToRooms()
+      deactivateLocation(
+        leedsWing,
+        DeactivatedReason.REFURBISHMENT,
+        requiresApproval = true,
+        reasonForChange = "Refurbishing the wing",
+        approveDeactivation = true,
+      )
+
+      val approvalRequest = webTestClient.put().uri("/certification/location/reactivation-request-approval")
+        .headers(setAuthorisation(roles = listOf("ROLE_LOCATION_CERTIFICATION"), scopes = listOf("write")))
+        .header("Content-Type", "application/json")
+        .bodyValue(jsonString(ReactivationLocationsApprovalRequest(topLevelLocationId = leedsWing.id!!, cascadeReactivation = true)))
+        .exchange()
+        .expectStatus().isOk
+        .expectBody<CertificationApprovalRequestDto>()
+        .returnResult().responseBody!!
+      webTestClient.put().uri("/certification/location/approve")
+        .headers(setAuthorisation(roles = listOf("ROLE_LOCATION_CERTIFICATION")))
+        .header("Content-Type", "application/json")
+        .bodyValue(jsonString(ApproveCertificationRequestDto(approvalRequestReference = approvalRequest.id)))
+        .exchange()
+        .expectStatus().isOk
+
+      mapOf(leedsWing to 3, landing to 0).forEach { (location, workingCapacity) ->
+        webTestClient.get().uri("/locations/${location.id}")
+          .headers(setAuthorisation(roles = listOf("ROLE_VIEW_LOCATIONS"), scopes = listOf("read")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(DerivedLocationStatus.ACTIVE.name)
+          .jsonPath("$.capacity.workingCapacity").isEqualTo(workingCapacity)
+      }
+    }
+
+    private fun convertFirstLandingToRooms(): ResidentialLocation {
+      val landing = leedsWing.findSubLocations().first { it.getKey() == "LEI-A-1" } as ResidentialLocation
+      landing.cellLocations().forEach {
+        it.convertToNonResidentialCell(ConvertedCellType.OFFICE, null, EXPECTED_USERNAME, clock, linkedTransaction)
+        repository.saveAndFlush(it)
+      }
+      return landing
+    }
+
+    /** A wing in use whose certificate gives it no working capacity (MAPA-561). */
+    private fun liveWingCertifiedAtZero() {
+      deactivateLocation(
+        leedsWing,
+        DeactivatedReason.REFURBISHMENT,
+        requiresApproval = true,
+        reasonForChange = "Refurbishing the wing",
+        approveDeactivation = true,
+      )
+      webTestClient.put().uri("/locations/${leedsWing.id}/reactivate?cascade-reactivation=true&force-reactivation=true")
+        .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+        .exchange()
+        .expectStatus().isOk
+      getDomainEvents(leedsWing.findSubLocations().size + 1)
+    }
+
+    @Test
     fun `workingCapacityChange in approval request reflects certificate value when deactivating a temporarilyOffCellCert cell to align with the certificate`() {
       val firstCell = leedsWing.findAllLeafLocations().first() as Cell
 
@@ -2973,11 +3100,13 @@ class CertificationApprovalResourceTest : CommonDataTestBase() {
       .expectStatus().isOk
 
     val locationsAndSubLocations = listOf(location) + location.findSubLocations()
+    // a room converted from a cell stays in use when the location above it is deactivated
+    val deactivatedLocations = locationsAndSubLocations.filter { !it.isConvertedCell() }
     val expectedEvents = if (inactiveStatus == null) {
-      locationsAndSubLocations.map { "location.inside.prison.amended" to it.getKey() } +
+      deactivatedLocations.map { "location.inside.prison.amended" to it.getKey() } +
         location.findParentLocations().map { "location.inside.prison.amended" to it.getKey() }
     } else {
-      locationsAndSubLocations
+      deactivatedLocations
         .map { "location.inside.prison.amended" to it.getKey() }
     }
 

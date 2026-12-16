@@ -1131,6 +1131,7 @@ class LocationService(
     val certificationApprovalRequired = activePrisonService.isCertificationApprovalRequired(prisonId)
     val approvalRequired = locationsToDeactivate.requiresApproval && certificationApprovalRequired
 
+    val cellsBelowDeactivatedLocations = mutableSetOf<Cell>()
     val deactivatedLocations = mutableSetOf<Location>()
     val updatedLocations = mutableSetOf<Location>()
 
@@ -1188,7 +1189,12 @@ class LocationService(
         )
 
         locationRepository.saveAndFlush(locationToDeactivate)
+        cellsBelowDeactivatedLocations.addAll(locationToDeactivate.cellLocations())
       }
+    }
+
+    if (!approvalRequired) {
+      cellCertificateService.clearTemporaryMarkerWhereCertifiedAtZero(prisonId, cellsBelowDeactivatedLocations)
     }
 
     deactivatedLocations.forEach {

@@ -610,12 +610,21 @@ open class ResidentialLocation(
     }
   }
 
-  fun isShortTermInactive(): Boolean = cellLocations().any {
-    it.isShortTermInactive()
+  /**
+   * Whether this location is out of use without its certified working capacity having been reduced. Rooms converted
+   * from cells hold no capacity, so they are ignored. Cells holding a working capacity of zero only decide the answer
+   * when there is nothing else to go on: reactivating them changes no capacity, so one of them must not make a wing
+   * look temporarily inactive when the rest of it needs a certificate change (MAPA-561). A location made up only of
+   * converted rooms has no capacity to certify, so it is always temporarily inactive.
+   */
+  fun isShortTermInactive(): Boolean {
+    val (convertedRooms, cells) = cellLocations().filter { !it.isDraft() }.partition { it.isConvertedCell() }
+    if (cells.isEmpty()) return convertedRooms.isNotEmpty()
+    return cells.filter { it.holdsWorkingCapacity() }.ifEmpty { cells }.any { it.isShortTermInactive() }
   }
 
   fun markAsTemporarilyOffCellCert() {
-    cellLocations().forEach {
+    cellLocations().filter { !it.isConvertedCell() }.forEach {
       it.markAsTemporarilyOffCellCert()
     }
   }

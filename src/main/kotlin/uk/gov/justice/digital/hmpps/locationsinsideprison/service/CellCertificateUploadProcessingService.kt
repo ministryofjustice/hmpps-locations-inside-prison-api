@@ -495,6 +495,11 @@ class CellCertificateUploadProcessingService(
       signedOperationCapacity = signedOperationCapacityRepository.findByPrisonId(upload.prisonId)?.signedOperationCapacity ?: 0,
       certifiedCapacityOverrides = certifiedCapacityOverrides(upload),
     )
+    // Rows in the upload have already set or cleared the marker, so this picks up the cells it did not list
+    cellCertificateService.clearTemporaryMarkerWhereCertifiedAtZero(
+      upload.prisonId,
+      cellCertificateService.certifiableCells(upload.prisonId),
+    )
 
     upload.cellCertificateId = cellCertificate.id
     upload.certificationApprovalRequestId = approvalRequest.id

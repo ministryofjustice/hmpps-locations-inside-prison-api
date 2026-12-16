@@ -81,6 +81,23 @@ class CellCertificateService(
     .filter { !it.isPermanentlyDeactivated() && !it.isDraft() && it.isStructural() }
     .flatMap { it.certifiableCells() }
 
+  /**
+   * A temporarily inactive cell marked as temporarily off the certificate can be reactivated without approval, because
+   * the certificate still gives it a working capacity. Where the prison's current certificate gives the cell none but
+   * the cell still holds one, reactivating it would bring back capacity nobody has certified, so the marker is removed.
+   * A cell holding zero is left alone, as there is nothing to approve. So is a cell that is not on the certificate.
+   */
+  fun clearTemporaryMarkerWhereCertifiedAtZero(prisonId: String, cells: Collection<Cell>) {
+    val markedCells = cells
+      .filter { !it.isConvertedCell() && it.isTemporarilyDeactivated() && it.isShortTermInactive() && it.holdsWorkingCapacity() }
+      .associateBy { it.getPathHierarchy() }
+    if (markedCells.isEmpty()) return
+
+    cellCertificateRepository.findByPrisonIdAndPathHierarchies(prisonId, markedCells.keys.toList())
+      .filter { it.workingCapacity == 0 }
+      .forEach { markedCells[it.pathHierarchy]?.removeTemporarilyOffCellCert() }
+  }
+
   fun getCellCertificate(id: UUID): CellCertificateDto {
     val cellCertificate = cellCertificateRepository.findById(id).orElseThrow { CellCertificateNotFoundException(id) }
     return cellCertificate.toDto(showLocations = true)
