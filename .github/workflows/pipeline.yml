@@ -25,7 +25,7 @@ jobs:
   helm_lint:
     strategy:
       matrix:
-        environments: ['dev', 'preprod', 'train', 'prod']
+        environments: ['dev', 'preprod', 'prod']
     name: helm lint
     uses: ministryofjustice/hmpps-github-actions/.github/workflows/test_helm_lint.yml@v2 # WORKFLOW_VERSION
     secrets: inherit
@@ -87,18 +87,6 @@ jobs:
     secrets: inherit
     with:
       environment: 'preprod'
-      app_version: '${{ needs.build.outputs.app_version }}'
-      helm_timeout: '5m'
-  deploy_train:
-    name: Deploy to the train environment
-    needs:
-      - build
-      - helm_lint
-      - deploy_dev
-    uses: ministryofjustice/hmpps-github-actions/.github/workflows/deploy_env.yml@v2 # WORKFLOW_VERSION
-    secrets: inherit
-    with:
-      environment: 'train'
       app_version: '${{ needs.build.outputs.app_version }}'
       helm_timeout: '5m'
   deploy_prod:
