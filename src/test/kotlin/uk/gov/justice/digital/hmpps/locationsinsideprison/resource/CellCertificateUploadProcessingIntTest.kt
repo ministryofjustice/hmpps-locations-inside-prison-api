@@ -33,6 +33,7 @@ import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.Capacity as CapacityDto
 
 class CellCertificateUploadProcessingIntTest : CommonDataTestBase() {
 
@@ -764,7 +765,7 @@ class CellCertificateUploadProcessingIntTest : CommonDataTestBase() {
   }
 
   @Test
-  fun `a cell holding no working capacity stays temporarily inactive without changing the status of its wing (MAPA-561)`() {
+  fun `cells holding no working capacity do not change the status of a wing certified at zero (MAPA-561)`() {
     val listedCell = saveCellHoldingNoPrisoners("Z-2-031")
     val omittedCell = saveCellHoldingNoPrisoners("Z-2-032")
     deactivateWingZ()
@@ -776,9 +777,39 @@ class CellCertificateUploadProcessingIntTest : CommonDataTestBase() {
     )
     awaitUploadFinished()
 
-    assertThat(storedCellState(listedCell.id!!).temporarilyOffCellCert).isTrue()
+    assertThat(storedCellState(listedCell.id!!).temporarilyOffCellCert).isFalse()
     assertThat(storedCellState(omittedCell.id!!).temporarilyOffCellCert).isTrue()
     assertThat(wingZInactiveStatus()).isEqualTo(InactiveStatus.INACTIVE_MATCHING_CELL_CERT)
+  }
+
+  @Test
+  fun `an inactive cell certified at zero cannot be given a working capacity without approval (MAPA-561)`() {
+    val cell = saveCellHoldingNoPrisoners("Z-2-031")
+    deactivateWingZ()
+    postCellCertificateUpdate(
+      mapOf(cell.getKey() to CellCapacityUpdateDetail(maxCapacity = 2, workingCapacity = 0, certifiedNormalAccommodation = 0)),
+    )
+    awaitUploadFinished()
+    TransactionTemplate(transactionManager).executeWithoutResult {
+      configurationRepository.findById("MDI").get().certificationApprovalRequired = true
+    }
+
+    webTestClient.put().uri("/locations/bulk/reactivate")
+      .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+      .header("Content-Type", "application/json")
+      .bodyValue(
+        jsonString(
+          ReactivateLocationsRequest(
+            locations = mapOf(
+              cell.id!! to ReactivationDetail(capacity = CapacityDto(workingCapacity = 2, maxCapacity = 2, certifiedNormalAccommodation = 2)),
+            ),
+          ),
+        ),
+      )
+      .exchange()
+      .expectStatus().is4xxClientError
+
+    assertThat(storedCellState(cell.id!!).workingCapacity).isEqualTo(0)
   }
 
   /** Marks the wing as temporarily inactive directly, which leaves the cells as they were before MAPA-561. */

@@ -312,7 +312,11 @@ class ApprovalDecisionService(
 
   private fun buildReactivationDetail(
     approvalChangeLocation: CertificationApprovalRequestLocation,
-  ): ReactivationDetail? = if (approvalChangeLocation.reactivateThisLocation) {
+  ): ReactivationDetail? = if (approvalChangeLocation.reactivateThisLocation && approvalChangeLocation.convertedCellType != null) {
+    // A room converted from a cell holds no capacity, so there is none to set. It is still included so that a landing
+    // made up only of converted rooms comes back into use.
+    ReactivationDetail()
+  } else if (approvalChangeLocation.reactivateThisLocation) {
     ReactivationDetail(
       specialistCellTypes = approvalChangeLocation.getSpecialistCellTypesFromList()?.toSet(),
       capacity = Capacity(

@@ -1225,6 +1225,66 @@ class CertificationApprovalResourceTest : CommonDataTestBase() {
       assertThat(leedsWing.cellLocations().map { storedCellState(it.id!!).temporarilyOffCellCert }).containsOnly(false)
     }
 
+    @Test
+    fun `a landing made up only of converted rooms can be reactivated without approval (MAPA-561)`() {
+      val landing = convertFirstLandingToRooms()
+
+      assertThat(deactivateLocation(landing, DeactivatedReason.REFURBISHMENT).inactiveStatus).isEqualTo(InactiveStatus.INACTIVE_TEMP)
+
+      webTestClient.put().uri("/locations/${landing.id}/reactivate?cascade-reactivation=true")
+        .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+        .exchange()
+        .expectStatus().isOk
+        .expectBody()
+        .jsonPath("$.status").isEqualTo(DerivedLocationStatus.ACTIVE.name)
+    }
+
+    @Test
+    fun `approving the reactivation of a wing brings back a landing made up only of converted rooms (MAPA-561)`() {
+      val landing = convertFirstLandingToRooms()
+      deactivateLocation(
+        leedsWing,
+        DeactivatedReason.REFURBISHMENT,
+        requiresApproval = true,
+        reasonForChange = "Refurbishing the wing",
+        approveDeactivation = true,
+      )
+
+      val approvalRequest = webTestClient.put().uri("/certification/location/reactivation-request-approval")
+        .headers(setAuthorisation(roles = listOf("ROLE_LOCATION_CERTIFICATION"), scopes = listOf("write")))
+        .header("Content-Type", "application/json")
+        .bodyValue(jsonString(ReactivationLocationsApprovalRequest(topLevelLocationId = leedsWing.id!!, cascadeReactivation = true)))
+        .exchange()
+        .expectStatus().isOk
+        .expectBody<CertificationApprovalRequestDto>()
+        .returnResult().responseBody!!
+      webTestClient.put().uri("/certification/location/approve")
+        .headers(setAuthorisation(roles = listOf("ROLE_LOCATION_CERTIFICATION")))
+        .header("Content-Type", "application/json")
+        .bodyValue(jsonString(ApproveCertificationRequestDto(approvalRequestReference = approvalRequest.id)))
+        .exchange()
+        .expectStatus().isOk
+
+      mapOf(leedsWing to 3, landing to 0).forEach { (location, workingCapacity) ->
+        webTestClient.get().uri("/locations/${location.id}")
+          .headers(setAuthorisation(roles = listOf("ROLE_VIEW_LOCATIONS"), scopes = listOf("read")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.status").isEqualTo(DerivedLocationStatus.ACTIVE.name)
+          .jsonPath("$.capacity.workingCapacity").isEqualTo(workingCapacity)
+      }
+    }
+
+    private fun convertFirstLandingToRooms(): ResidentialLocation {
+      val landing = leedsWing.findSubLocations().first { it.getKey() == "LEI-A-1" } as ResidentialLocation
+      landing.cellLocations().forEach {
+        it.convertToNonResidentialCell(ConvertedCellType.OFFICE, null, EXPECTED_USERNAME, clock, linkedTransaction)
+        repository.saveAndFlush(it)
+      }
+      return landing
+    }
+
     /** A wing in use whose certificate gives it no working capacity (MAPA-561). */
     private fun liveWingCertifiedAtZero() {
       deactivateLocation(
@@ -3040,11 +3100,13 @@ class CertificationApprovalResourceTest : CommonDataTestBase() {
       .expectStatus().isOk
 
     val locationsAndSubLocations = listOf(location) + location.findSubLocations()
+    // a room converted from a cell stays in use when the location above it is deactivated
+    val deactivatedLocations = locationsAndSubLocations.filter { !it.isConvertedCell() }
     val expectedEvents = if (inactiveStatus == null) {
-      locationsAndSubLocations.map { "location.inside.prison.amended" to it.getKey() } +
+      deactivatedLocations.map { "location.inside.prison.amended" to it.getKey() } +
         location.findParentLocations().map { "location.inside.prison.amended" to it.getKey() }
     } else {
-      locationsAndSubLocations
+      deactivatedLocations
         .map { "location.inside.prison.amended" to it.getKey() }
     }
 
