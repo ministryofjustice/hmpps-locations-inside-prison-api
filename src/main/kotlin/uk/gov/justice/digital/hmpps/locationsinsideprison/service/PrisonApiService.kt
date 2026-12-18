@@ -6,6 +6,7 @@ import org.springframework.core.ParameterizedTypeReference
 import org.springframework.stereotype.Service
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.bodyToMono
+import reactor.core.publisher.Mono
 import java.time.LocalDate
 
 inline fun <reified T : Any> typeReference() = object : ParameterizedTypeReference<T>() {}
@@ -19,21 +20,23 @@ class PrisonApiService(
     val log: Logger = LoggerFactory.getLogger(this::class.java)
   }
 
-  fun getMovementTodayInAndOutOfPrison(prisonId: String): PrisonRollMovementInfo = prisonApiWebClient
+  fun getMovementTodayInAndOutOfPrison(prisonId: String): PrisonRollMovementInfo = findMovementTodayInAndOutOfPrison(prisonId).block()!!
+
+  fun getOffenderMovementOutOfPrison(prisonId: String, date: LocalDate): List<OffenderMovement> = findOffenderMovementOutOfPrison(prisonId, date).block() ?: emptyList()
+
+  fun findMovementTodayInAndOutOfPrison(prisonId: String): Mono<PrisonRollMovementInfo> = prisonApiWebClient
     .get()
     .uri("/api/prison/roll-count/$prisonId/movement-count")
     .header("Content-Type", "application/json")
     .retrieve()
     .bodyToMono<PrisonRollMovementInfo>()
-    .block()!!
 
-  fun getOffenderMovementOutOfPrison(prisonId: String, date: LocalDate): List<OffenderMovement> = prisonApiWebClient
+  fun findOffenderMovementOutOfPrison(prisonId: String, date: LocalDate): Mono<List<OffenderMovement>> = prisonApiWebClient
     .get()
     .uri("/api/movements/$prisonId/out/$date")
     .header("Content-Type", "application/json")
     .retrieve()
     .bodyToMono(typeReference<List<OffenderMovement>>())
-    .block() ?: emptyList()
 }
 
 data class MovementCount(

@@ -289,7 +289,7 @@ Two points worth holding in mind:
 
 **Not stored**: prisoner data. Prisoner details are fetched from Prisoner Search per request and mapped straight to the response. The fields that pass through — prisoner number, name, gender, CSRA, category and alerts — are the most sensitive data the service handles, and are exposed on `/prisoner-locations/*` and `/prison/roll-count/*`.
 
-**Cached**: prison names (24h) and active prisons (1h), in-process per pod via `ConcurrentMapCacheManager`. The UIs cache reference data and prison configuration in Redis.
+**Cached**: prison names (24h, `ConcurrentMapCacheManager`) and headline roll figures (3 minutes, Caffeine), both in-process per pod. The roll figures are totals only, with no prisoner details. The UIs cache reference data and prison configuration in Redis.
 
 ## Events
 

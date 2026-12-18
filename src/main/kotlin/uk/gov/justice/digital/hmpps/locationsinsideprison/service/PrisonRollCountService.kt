@@ -114,7 +114,7 @@ class PrisonRollCountService(
 
     val prisonRollCount = PrisonRollCount(
       prisonId = prisonId,
-      numUnlockRollToday = currentRoll - movements.inOutMovementsToday.`in` + movements.inOutMovementsToday.out - doubleMoveCount,
+      numUnlockRollToday = unlockRoll(currentRoll, movements.inOutMovementsToday, doubleMoveCount),
       numCurrentPopulation = currentRoll,
       numOutToday = movements.inOutMovementsToday.out,
       numArrivedToday = movements.inOutMovementsToday.`in`,
@@ -154,25 +154,31 @@ class PrisonRollCountService(
     cellsOvercrowded = locations.sumOf { it.getOvercrowdedCellCount() },
     totalOvercrowded = locations.sumOf { it.getTotalOvercrowding() },
   )
+}
 
-  fun getConsecutiveOutMoveCount(offenderMovements: List<OffenderMovement>): Int {
-    if (offenderMovements.isEmpty()) return 0
+/**
+ * The number of prisoners at the start of the day: those here now, less today's arrivals, plus those who have left.
+ * Shared by the full roll count and the summary so that both always give the same figure.
+ */
+internal fun unlockRoll(currentRoll: Int, movementsToday: MovementCount, consecutiveOutMoves: Int): Int = currentRoll - movementsToday.`in` + movementsToday.out - consecutiveOutMoves
 
-    val duplicateOffenderIds = offenderMovements
-      .filter { !it.movementSequence.isNullOrBlank() }
-      .groupBy { it.offenderNo }
-      .filterValues { it.size > 1 }
-      .keys
+internal fun getConsecutiveOutMoveCount(offenderMovements: List<OffenderMovement>): Int {
+  if (offenderMovements.isEmpty()) return 0
 
-    return duplicateOffenderIds.sumOf { offenderId ->
-      offenderMovements
-        .filter { it.offenderNo == offenderId }
-        .count { movement ->
-          offenderMovements.any {
-            it.movementSequence?.toIntOrNull() == movement.movementSequence?.toIntOrNull()?.minus(1) && it.offenderNo == movement.offenderNo
-          }
+  val duplicateOffenderIds = offenderMovements
+    .filter { !it.movementSequence.isNullOrBlank() }
+    .groupBy { it.offenderNo }
+    .filterValues { it.size > 1 }
+    .keys
+
+  return duplicateOffenderIds.sumOf { offenderId ->
+    offenderMovements
+      .filter { it.offenderNo == offenderId }
+      .count { movement ->
+        offenderMovements.any {
+          it.movementSequence?.toIntOrNull() == movement.movementSequence?.toIntOrNull()?.minus(1) && it.offenderNo == movement.offenderNo
         }
-    }
+      }
   }
 }
 
