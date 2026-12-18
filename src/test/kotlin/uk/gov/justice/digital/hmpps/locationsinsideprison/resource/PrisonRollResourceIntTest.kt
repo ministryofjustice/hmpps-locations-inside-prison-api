@@ -1,10 +1,15 @@
 package uk.gov.justice.digital.hmpps.locationsinsideprison.resource
 
 import com.github.benmanes.caffeine.cache.AsyncCache
+import com.github.tomakehurst.wiremock.WireMockServer
+import com.github.tomakehurst.wiremock.client.WireMock.aResponse
+import com.github.tomakehurst.wiremock.client.WireMock.any
 import com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.anyUrl
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
+import com.github.tomakehurst.wiremock.http.Fault
+import com.github.tomakehurst.wiremock.stubbing.Scenario
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -1065,6 +1070,29 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
         prisonerSearchMockServer.verify(1, postRequestedFor(urlPathEqualTo("/attribute-search")))
         prisonApiMockServer.verify(1, anyRequestedFor(anyUrl()))
       }
+    }
+
+    @Nested
+    inner class WhenConnectionsAreDropped {
+
+      @Test
+      fun `still returns the figures when both services drop a connection`() {
+        prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("LEI", total = 1000)
+        prisonApiMockServer.stubMovementsToday("LEI")
+        listOf(prisonerSearchMockServer, prisonApiMockServer).forEach { it.dropFirstConnection() }
+
+        getSummary("LEI")
+          .expectStatus().isOk
+          .expectBody().jsonPath("numCurrentPopulation").isEqualTo(1000)
+
+        prisonerSearchMockServer.verify(2, postRequestedFor(urlPathEqualTo("/attribute-search")))
+        prisonApiMockServer.verify(2, anyRequestedFor(anyUrl()))
+      }
+
+      private fun WireMockServer.dropFirstConnection() = stubFor(
+        any(anyUrl()).inScenario("dropped connection").whenScenarioStateIs(Scenario.STARTED).willSetStateTo("dropped")
+          .willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)),
+      )
     }
 
     @Nested
