@@ -94,6 +94,13 @@ management:
       cache:
         time-to-live: 2000ms
 
+roll-count:
+  summary:
+    # Each pod keeps its own copy. Below about 3 minutes, NOMIS gets little relief because visits are spread across pods.
+    cache-ttl: 3m
+    # The DPS home page stops waiting after 3 seconds
+    timeout: 2s
+
 springdoc:
   swagger-ui:
     # springdoc serves the UI from webjars/swagger-ui/<version>/ using the version it was built with (5.34.0 for

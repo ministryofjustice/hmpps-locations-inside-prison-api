@@ -1,21 +1,34 @@
 package uk.gov.justice.digital.hmpps.locationsinsideprison.resource
 
+import com.github.benmanes.caffeine.cache.AsyncCache
+import com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.anyUrl
+import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.HttpStatus
 import org.springframework.test.json.JsonCompareMode
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.CommonDataTestBase
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.PrisonConfigurationRepository
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.MovementCount
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.OffenderMovement
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollMovementInfo
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollSummary
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollSummaryKey
+import java.time.Duration
 import java.time.LocalDate
 
 class PrisonRollResourceIntTest : CommonDataTestBase() {
 
   @Autowired
   private lateinit var prisonConfigurationRepository: PrisonConfigurationRepository
+
+  @Autowired
+  private lateinit var prisonRollSummaryCache: AsyncCache<PrisonRollSummaryKey, PrisonRollSummary>
 
   @DisplayName("GET /prison/roll-count/{prisonId}")
   @Nested
@@ -941,5 +954,146 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
           )
       }
     }
+  }
+
+  @DisplayName("GET /prison/roll-count/{prisonId}/summary")
+  @Nested
+  inner class PrisonRollSummaryTest {
+
+    @BeforeEach
+    fun setUp() {
+      prisonRollSummaryCache.synchronous().invalidateAll()
+      prisonerSearchMockServer.resetAll()
+      prisonApiMockServer.resetAll()
+    }
+
+    @Nested
+    inner class Security {
+
+      @Test
+      fun `access forbidden when no authority`() {
+        webTestClient.get().uri("/prison/roll-count/MDI/summary")
+          .exchange()
+          .expectStatus().isUnauthorized
+      }
+
+      @Test
+      fun `access forbidden when no role`() {
+        webTestClient.get().uri("/prison/roll-count/MDI/summary")
+          .headers(setAuthorisation(roles = listOf()))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+
+      @Test
+      fun `access forbidden with wrong role`() {
+        webTestClient.get().uri("/prison/roll-count/MDI/summary")
+          .headers(setAuthorisation(roles = listOf("ROLE_BANANAS")))
+          .exchange()
+          .expectStatus().isForbidden
+      }
+    }
+
+    @Nested
+    inner class Validation {
+
+      @Test
+      fun `bad request for an invalid prison ID`() {
+        getSummary("XXX").expectStatus().isBadRequest
+      }
+
+      @Test
+      fun `not found when the prison does not exist`() {
+        prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("XXI", total = 0)
+
+        getSummary("XXI").expectStatus().isNotFound
+      }
+    }
+
+    @Nested
+    inner class HappyPath {
+
+      @Test
+      fun `returns the same figures as the full roll count`() {
+        prisonerSearchMockServer.stubAllPrisonersInPrison("NMI")
+        prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("NMI", total = 7)
+        prisonApiMockServer.stubMovementsToday("NMI", PrisonRollMovementInfo(inOutMovementsToday = MovementCount(2, 3), enRouteToday = 1))
+        prisonApiMockServer.stubOffenderMovementsToday(
+          prisonId = "NMI",
+          date = LocalDate.now(clock),
+          offenderMovements = listOf(
+            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
+            OffenderMovement(offenderNo = "A1001AA", movementType = "REL", movementSequence = "2"),
+            OffenderMovement(offenderNo = "A1006AA", movementType = "CRT", movementSequence = "1"),
+          ),
+        )
+
+        val expected = """
+          {
+            "prisonId": "NMI",
+            "numUnlockRollToday": 7,
+            "numCurrentPopulation": 7,
+            "numArrivedToday": 2,
+            "numOutToday": 3
+          }
+        """.trimIndent()
+
+        getSummary("NMI")
+          .expectStatus().isOk
+          .expectBody().json(expected, JsonCompareMode.STRICT)
+
+        webTestClient.get().uri("/prison/roll-count/NMI")
+          .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody().json(expected, JsonCompareMode.LENIENT)
+      }
+
+      @Test
+      fun `works for a prison with no locations in this service, and asks other services only once`() {
+        prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("BXI", total = 592)
+        prisonApiMockServer.stubMovementsToday("BXI", PrisonRollMovementInfo(inOutMovementsToday = MovementCount(4, 1), enRouteToday = 0))
+
+        repeat(3) {
+          getSummary("BXI")
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("numCurrentPopulation").isEqualTo(592)
+            .jsonPath("numUnlockRollToday").isEqualTo(589)
+        }
+
+        prisonerSearchMockServer.verify(1, postRequestedFor(urlPathEqualTo("/attribute-search")))
+        prisonApiMockServer.verify(1, anyRequestedFor(anyUrl()))
+      }
+    }
+
+    @Nested
+    inner class WhenPrisonerSearchHasProblems {
+
+      @BeforeEach
+      fun setUp() {
+        prisonApiMockServer.stubMovementsToday("LEI")
+      }
+
+      @Test
+      fun `gives up before the DPS home page does if Prisoner Search is slow`() {
+        prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("LEI", total = 1000, delay = Duration.ofSeconds(4))
+
+        getSummary("LEI")
+          .expectStatus().isEqualTo(HttpStatus.GATEWAY_TIMEOUT)
+          .expectBody().jsonPath("userMessage").isEqualTo("Roll count summary for LEI is not available")
+      }
+
+      @Test
+      fun `a response without a total is an error, not an empty prison`() {
+        prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("LEI", total = null)
+
+        getSummary("LEI").expectStatus().is5xxServerError
+      }
+    }
+
+    private fun getSummary(prisonId: String) = webTestClient.get().uri("/prison/roll-count/$prisonId/summary")
+      .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
+      .exchange()
   }
 }

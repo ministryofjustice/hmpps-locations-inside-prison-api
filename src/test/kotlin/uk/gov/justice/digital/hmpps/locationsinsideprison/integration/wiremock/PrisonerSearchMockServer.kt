@@ -15,6 +15,7 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.service.Matcher
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.Prisoner
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonerCellLocation
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.SearchResult
+import java.time.Duration
 import java.time.LocalDate
 
 class PrisonerSearchMockServer : WireMockServer(WIREMOCK_PORT) {
@@ -89,6 +90,33 @@ class PrisonerSearchMockServer : WireMockServer(WIREMOCK_PORT) {
           aResponse()
             .withHeader("Content-Type", "application/json")
             .withBody(mapper.writeValueAsBytes(result))
+            .withStatus(200),
+        ),
+    )
+  }
+
+  fun stubCountPrisonersCurrentlyIn(prisonId: String, total: Int?, delay: Duration = Duration.ZERO) {
+    val requestBody = mapper.writeValueAsString(
+      AttributeSearch(
+        queries = listOf(
+          AttributeQuery(
+            matchers = listOf(
+              Matcher(attribute = "prisonId", condition = "IS", searchTerm = prisonId),
+              Matcher(attribute = "inOutStatus", condition = "IS", searchTerm = "IN"),
+            ),
+          ),
+        ),
+      ),
+    )
+    stubFor(
+      post("/attribute-search?size=1&responseFields=prisonerNumber")
+        .withRequestBody(equalToJson(requestBody, true, false))
+        .willReturn(
+          aResponse()
+            .withHeader("Content-Type", "application/json")
+            // as Prisoner Search returns it: one prisoner with only the field asked for, and the total
+            .withBody("""{"content": [{"prisonerNumber": "A1000AA"}], "totalElements": $total, "size": 1, "number": 0}""")
+            .withFixedDelay(delay.toMillis().toInt())
             .withStatus(200),
         ),
     )

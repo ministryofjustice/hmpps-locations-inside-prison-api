@@ -44,6 +44,30 @@ class PrisonerSearchService(
   }
 
   /**
+   * The number of prisoners who are in the prison now, leaving out those who are out at court or on temporary absence.
+   * Only the total is used, so one prisoner number is asked for instead of every prisoner's record.
+   */
+  fun countPrisonersCurrentlyIn(prisonId: String): Mono<Int> = prisonerSearchWebClient
+    .post()
+    .uri("/attribute-search?size=1&responseFields=prisonerNumber")
+    .header("Content-Type", "application/json")
+    .bodyValue(
+      AttributeSearch(
+        queries = listOf(
+          AttributeQuery(
+            matchers = listOf(
+              Matcher(attribute = "prisonId", condition = "IS", searchTerm = prisonId),
+              Matcher(attribute = "inOutStatus", condition = "IS", searchTerm = "IN"),
+            ),
+          ),
+        ),
+      ),
+    )
+    .retrieve()
+    .bodyToMono<SearchTotal>()
+    .map { it.totalElements ?: error("Prisoner Search returned no total for $prisonId") }
+
+  /**
    * Where one prisoner is, or null if Prisoner Search does not know the prisoner number. Only the fields needed are
    * asked for: this works for any prisoner Prisoner Search holds, including released ones whose other details may be
    * missing.
@@ -111,6 +135,11 @@ data class PrisonerCellLocation(
     const val RESPONSE_FIELDS = "prisonerNumber,prisonId,inOutStatus,cellLocation"
   }
 }
+
+// Nullable so that a response without a total is an error, not a prison with no prisoners
+data class SearchTotal(
+  val totalElements: Int?,
+)
 
 data class SearchResult(
   val content: List<Prisoner>,

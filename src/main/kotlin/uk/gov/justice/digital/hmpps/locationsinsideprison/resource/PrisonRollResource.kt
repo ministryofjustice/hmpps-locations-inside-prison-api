@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonCellRollCount
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollCount
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollCountService
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollSummary
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollSummaryService
 import java.util.*
 
 @RestController
@@ -32,6 +34,7 @@ import java.util.*
 )
 class PrisonRollResource(
   private val prisonRollCountService: PrisonRollCountService,
+  private val prisonRollSummaryService: PrisonRollSummaryService,
 ) {
 
   @GetMapping
@@ -74,6 +77,54 @@ class PrisonRollResource(
     prisonId: String,
     @RequestParam(name = "include-cells", required = false, defaultValue = "false") includeCells: Boolean = false,
   ): PrisonRollCount = prisonRollCountService.getPrisonRollCount(prisonId, includeCells)
+
+  @GetMapping("/summary")
+  @ResponseStatus(HttpStatus.OK)
+  @Operation(
+    summary = "Headline roll count figures for a specific prison",
+    description = "Requires role ESTABLISHMENT_ROLL. The figures follow the same rules as the full roll count but are kept for a few minutes, so they can be slightly behind it. Callers should not cache them again.",
+    responses = [
+      ApiResponse(
+        responseCode = "200",
+        description = "Returns the headline roll count figures for a specific prison",
+      ),
+      ApiResponse(
+        responseCode = "400",
+        description = "Invalid prison ID",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "401",
+        description = "Unauthorized to access this endpoint",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "403",
+        description = "Missing required role. Requires the ESTABLISHMENT_ROLL role",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "404",
+        description = "Prison not found",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+      ApiResponse(
+        responseCode = "504",
+        description = "The figures could not be fetched in time",
+        content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
+      ),
+    ],
+  )
+  @PreAuthorize("hasRole('ESTABLISHMENT_ROLL')")
+  fun getPrisonRollSummary(
+    @Schema(description = "Prison Id", example = "MDI", required = true, minLength = 3, maxLength = 5, pattern = "^[A-Z]{2}I|ZZGHI$")
+    @Size(min = 3, message = "Prison ID must be a minimum of 3 characters")
+    @NotBlank(message = "Prison ID cannot be blank")
+    @Size(max = 5, message = "Prison ID cannot be more than 5 characters")
+    @Pattern(regexp = "^[A-Z]{2}I|ZZGHI$", message = "Prison ID must be 3 characters ending in an I or ZZGHI")
+    @PathVariable
+    prisonId: String,
+  ): PrisonRollSummary = prisonRollSummaryService.getPrisonRollSummary(prisonId)
 
   @GetMapping("/cells-only/{locationId}")
   @ResponseStatus(HttpStatus.OK)

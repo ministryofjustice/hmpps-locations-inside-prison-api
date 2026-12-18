@@ -134,7 +134,7 @@ class PrisonRollCountServiceTest {
       OffenderMovement(offenderNo = "A1006AA", movementType = "REL", movementSequence = "2"),
     )
 
-    val doubleMoveCount = service.getConsecutiveOutMoveCount(offenderMovements)
+    val doubleMoveCount = getConsecutiveOutMoveCount(offenderMovements)
     assertThat(doubleMoveCount).isEqualTo(2)
   }
 
@@ -147,7 +147,7 @@ class PrisonRollCountServiceTest {
       OffenderMovement(offenderNo = "A1006AA", movementType = "REL", movementSequence = "8"),
     )
 
-    val doubleMoveCount = service.getConsecutiveOutMoveCount(offenderMovements)
+    val doubleMoveCount = getConsecutiveOutMoveCount(offenderMovements)
     assertThat(doubleMoveCount).isEqualTo(1)
   }
 
@@ -164,7 +164,7 @@ class PrisonRollCountServiceTest {
       OffenderMovement(offenderNo = "G1751UN", movementType = "REL", movementSequence = "5"),
     )
 
-    val doubleMoveCount = service.getConsecutiveOutMoveCount(offenderMovements)
+    val doubleMoveCount = getConsecutiveOutMoveCount(offenderMovements)
     assertThat(doubleMoveCount).isEqualTo(3)
   }
 
@@ -175,7 +175,7 @@ class PrisonRollCountServiceTest {
       OffenderMovement(offenderNo = "A1001AA", movementType = "REL", movementSequence = null),
     )
 
-    val doubleMoveCount = service.getConsecutiveOutMoveCount(offenderMovements)
+    val doubleMoveCount = getConsecutiveOutMoveCount(offenderMovements)
     assertThat(doubleMoveCount).isEqualTo(0)
   }
 
@@ -186,7 +186,7 @@ class PrisonRollCountServiceTest {
       OffenderMovement(offenderNo = "A1001AA", movementType = "REL", movementSequence = ""),
     )
 
-    val doubleMoveCount = service.getConsecutiveOutMoveCount(offenderMovements)
+    val doubleMoveCount = getConsecutiveOutMoveCount(offenderMovements)
     assertThat(doubleMoveCount).isEqualTo(0)
   }
 
