@@ -35,7 +35,7 @@ class WebClientConfiguration(
   fun prisonerSearchWebClient(
     authorizedClientManager: OAuth2AuthorizedClientManager,
     builder: WebClient.Builder,
-  ): WebClient = builder.authorisedWebClient(
+  ): WebClient = builder.filter(retryReadOnDroppedConnection()).authorisedWebClient(
     authorizedClientManager,
     registrationId = SYSTEM_USERNAME,
     url = prisonerSearchUri,
@@ -46,7 +46,7 @@ class WebClientConfiguration(
   fun prisonApiWebClient(
     authorizedClientManager: OAuth2AuthorizedClientManager,
     builder: WebClient.Builder,
-  ): WebClient = builder.authorisedWebClient(
+  ): WebClient = builder.filter(retryReadOnDroppedConnection()).authorisedWebClient(
     authorizedClientManager,
     registrationId = SYSTEM_USERNAME,
     url = prisonApiUri,
