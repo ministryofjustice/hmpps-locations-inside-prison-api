@@ -5,6 +5,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.cache.CacheManager
 import org.springframework.test.json.JsonCompareMode
@@ -60,10 +62,11 @@ class PrisonConfigurationResourceTest : SqsIntegrationTestBase() {
           .expectStatus().isForbidden
       }
 
-      @Test
-      fun `access forbidden with wrong role`() {
+      @ParameterizedTest
+      @ValueSource(strings = ["ROLE_BANANAS", "ROLE_ESTABLISHMENT_ROLL"])
+      fun `access forbidden with wrong role`(role: String) {
         webTestClient.get().uri("/prison-configuration")
-          .headers(setAuthorisation(roles = listOf("ROLE_BANANAS")))
+          .headers(setAuthorisation(roles = listOf(role)))
           .exchange()
           .expectStatus().isForbidden
       }
@@ -183,10 +186,11 @@ class PrisonConfigurationResourceTest : SqsIntegrationTestBase() {
     @Nested
     inner class HappyPath {
 
-      @Test
-      fun `can get prison configuration`() {
+      @ParameterizedTest
+      @ValueSource(strings = ["ROLE_LOCATION_CONFIG_ADMIN", "ROLE_ESTABLISHMENT_ROLL"])
+      fun `can get prison configuration`(role: String) {
         webTestClient.get().uri("/prison-configuration/$prisonId")
-          .headers(setAuthorisation(roles = listOf("ROLE_LOCATION_CONFIG_ADMIN")))
+          .headers(setAuthorisation(roles = listOf(role)))
           .exchange()
           .expectStatus().isOk
           .expectBody().json(
@@ -227,10 +231,11 @@ class PrisonConfigurationResourceTest : SqsIntegrationTestBase() {
           .expectStatus().isForbidden
       }
 
-      @Test
-      fun `access forbidden with wrong role`() {
+      @ParameterizedTest
+      @ValueSource(strings = ["ROLE_BANANAS", "ROLE_ESTABLISHMENT_ROLL"])
+      fun `access forbidden with wrong role`(role: String) {
         webTestClient.put().uri("/prison-configuration/$prisonId/resi-service/ACTIVE")
-          .headers(setAuthorisation(roles = listOf("ROLE_BANANAS")))
+          .headers(setAuthorisation(roles = listOf(role)))
           .exchange()
           .expectStatus().isForbidden
       }
@@ -360,10 +365,11 @@ class PrisonConfigurationResourceTest : SqsIntegrationTestBase() {
           .expectStatus().isForbidden
       }
 
-      @Test
-      fun `access forbidden with wrong role`() {
+      @ParameterizedTest
+      @ValueSource(strings = ["ROLE_BANANAS", "ROLE_ESTABLISHMENT_ROLL"])
+      fun `access forbidden with wrong role`(role: String) {
         webTestClient.put().uri("/prison-configuration/$prisonId/certification-approval-required/ACTIVE")
-          .headers(setAuthorisation(roles = listOf("ROLE_BANANAS")))
+          .headers(setAuthorisation(roles = listOf(role)))
           .exchange()
           .expectStatus().isForbidden
       }
@@ -461,10 +467,11 @@ class PrisonConfigurationResourceTest : SqsIntegrationTestBase() {
           .expectStatus().isForbidden
       }
 
-      @Test
-      fun `access forbidden with wrong role`() {
+      @ParameterizedTest
+      @ValueSource(strings = ["ROLE_BANANAS", "ROLE_ESTABLISHMENT_ROLL"])
+      fun `access forbidden with wrong role`(role: String) {
         webTestClient.put().uri("/prison-configuration/$prisonId/include-seg-in-roll-count/ACTIVE")
-          .headers(setAuthorisation(roles = listOf("ROLE_BANANAS")))
+          .headers(setAuthorisation(roles = listOf(role)))
           .exchange()
           .expectStatus().isForbidden
       }
