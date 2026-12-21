@@ -166,8 +166,12 @@ class CellCertificateResource(
   @ResponseStatus(HttpStatus.CREATED)
   @PreAuthorize("hasRole('ROLE_LOCATION_CERTIFICATION') and hasAuthority('SCOPE_write')")
   @Operation(
-    summary = "Baselines a certificate for a prison based on the current location setup",
-    description = "Requires LOCATION_CERTIFICATION role and write scope",
+    summary = "Creates a new current cell certificate for a prison from its current locations",
+    description = "If the prison already has a certificate, cells already on it keep their certified figures, even if their capacity " +
+      "has since changed. Cells that are not on it are added with their current capacity, and archived locations are left out. If " +
+      "the prison has no certificate, all cells use their current capacity. Wing, landing and prison totals are always added up " +
+      "from the cells. To change the certified figures of existing cells, use the cell certificate upload. " +
+      "Requires LOCATION_CERTIFICATION role and write scope",
     responses = [
       ApiResponse(
         responseCode = "201",
