@@ -16,6 +16,7 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.approvalrequest.Ce
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.CellCertificateRepository
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.CertificationApprovalRequestRepository
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.ResidentialLocationRepository
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.totalCertifiedCapacity
 import uk.gov.justice.digital.hmpps.locationsinsideprison.resource.CellCertificateNotFoundException
 import uk.gov.justice.digital.hmpps.locationsinsideprison.resource.CurrentCellCertificateNotFoundException
 import java.time.LocalDateTime
@@ -60,9 +61,10 @@ class CellCertificateService(
             it.toCellCertificateLocation(approvalRequest, currentCellCertificate, certifiedCapacityOverrides)
           }.toSortedSet(),
       ).apply {
-        totalWorkingCapacity = locations.sumOf { it.workingCapacity ?: 0 }
-        totalMaxCapacity = locations.sumOf { it.maxCapacity ?: 0 }
-        totalCertifiedNormalAccommodation = locations.sumOf { it.certifiedNormalAccommodation ?: 0 }
+        val total = locations.totalCertifiedCapacity()
+        totalWorkingCapacity = total.workingCapacity
+        totalMaxCapacity = total.maxCapacity
+        totalCertifiedNormalAccommodation = total.certifiedNormalAccommodation
       },
     )
     // Mark any existing current certificates as not current

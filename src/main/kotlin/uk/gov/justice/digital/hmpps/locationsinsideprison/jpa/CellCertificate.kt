@@ -259,16 +259,23 @@ open class CellCertificateLocation(
 
   private fun getAccommodationTypesFromList(): List<AccommodationType>? = accommodationTypes?.split(",")?.map { AccommodationType.valueOf(it.trim()) }
 
-  fun clone(subLocations: SortedSet<CellCertificateLocation>): CellCertificateLocation = CellCertificateLocation(
+  /** A room converted from a cell holds no capacity, so its row is left out of every total (see [Cell.countsTowardsCapacity]). */
+  open fun countsTowardsCapacity() = convertedCellType == null
+
+  /** Copies this row onto a new certificate. [newTotals] replaces the capacities of a wing or landing. */
+  fun clone(
+    subLocations: SortedSet<CellCertificateLocation>,
+    newTotals: CertifiedCapacity? = null,
+  ): CellCertificateLocation = CellCertificateLocation(
     pathHierarchy = pathHierarchy,
     locationCode = locationCode,
     locationType = locationType,
     cellMark = cellMark,
     localName = localName,
     level = level,
-    certifiedNormalAccommodation = certifiedNormalAccommodation,
-    workingCapacity = workingCapacity,
-    maxCapacity = maxCapacity,
+    certifiedNormalAccommodation = newTotals?.certifiedNormalAccommodation ?: certifiedNormalAccommodation,
+    workingCapacity = newTotals?.workingCapacity ?: workingCapacity,
+    maxCapacity = newTotals?.maxCapacity ?: maxCapacity,
     inCellSanitation = inCellSanitation,
     specialistCellTypes = specialistCellTypes,
     accommodationTypes = accommodationTypes,
@@ -276,5 +283,14 @@ open class CellCertificateLocation(
     convertedCellType = convertedCellType,
     otherConvertedCellType = otherConvertedCellType,
     subLocations = subLocations,
+  )
+}
+
+/** The total certified capacity of these certificate rows. */
+fun Collection<CellCertificateLocation>.totalCertifiedCapacity(): CertifiedCapacity = filter { it.countsTowardsCapacity() }.let { rows ->
+  CertifiedCapacity(
+    maxCapacity = rows.sumOf { it.maxCapacity ?: 0 },
+    workingCapacity = rows.sumOf { it.workingCapacity ?: 0 },
+    certifiedNormalAccommodation = rows.sumOf { it.certifiedNormalAccommodation ?: 0 },
   )
 }
