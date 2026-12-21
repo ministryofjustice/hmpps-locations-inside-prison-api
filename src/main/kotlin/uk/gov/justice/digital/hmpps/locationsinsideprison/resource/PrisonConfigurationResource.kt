@@ -192,10 +192,10 @@ class PrisonConfigurationResource(
 
   @GetMapping("/{prisonId}")
   @ResponseStatus(HttpStatus.OK)
-  @PreAuthorize("hasRole('ROLE_LOCATION_CONFIG_ADMIN')")
+  @PreAuthorize("hasAnyRole('ROLE_LOCATION_CONFIG_ADMIN', 'ROLE_ESTABLISHMENT_ROLL')")
   @Operation(
     summary = "Get prison configuration",
-    description = "Requires role LOCATION_CONFIG_ADMIN",
+    description = "Requires role LOCATION_CONFIG_ADMIN or ESTABLISHMENT_ROLL",
     responses = [
       ApiResponse(
         responseCode = "200",
@@ -208,7 +208,7 @@ class PrisonConfigurationResource(
       ),
       ApiResponse(
         responseCode = "403",
-        description = "Missing required role. Requires the LOCATION_CONFIG_ADMIN role",
+        description = "Missing required role. Requires the LOCATION_CONFIG_ADMIN or ESTABLISHMENT_ROLL role",
         content = [Content(mediaType = "application/json", schema = Schema(implementation = ErrorResponse::class))],
       ),
     ],
