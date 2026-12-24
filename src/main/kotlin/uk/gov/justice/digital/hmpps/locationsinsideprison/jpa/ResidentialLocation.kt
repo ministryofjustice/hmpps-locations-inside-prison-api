@@ -1004,6 +1004,16 @@ open class ResidentialLocation(
     }
   }
 }
+
+/** The highest max capacity a cell can have. */
+const val MAX_CELL_CAPACITY = 99
+
+/**
+ * The highest max capacity a virtual location (RECP, COURT, TAP or CSWAP) can have. These hold everyone who is, for
+ * example, out on temporary absence at the same time, which at an open prison can be more than [MAX_CELL_CAPACITY].
+ */
+const val MAX_VIRTUAL_LOCATION_CAPACITY = 999
+
 fun validateCapacity(
   locationKey: String,
   certifiedNormalAccommodation: Int,
@@ -1022,8 +1032,9 @@ fun validateCapacity(
       ErrorCode.WorkingCapacityLimitExceeded,
     )
   }
-  if (maxCapacity > 99) {
-    throw CapacityException(locationKey, "Max capacity must be less than 100", ErrorCode.MaxCapacityLimitExceeded)
+  val maxCapacityLimit = if (virtualLocation) MAX_VIRTUAL_LOCATION_CAPACITY else MAX_CELL_CAPACITY
+  if (maxCapacity > maxCapacityLimit) {
+    throw CapacityException(locationKey, "Max capacity must be less than ${maxCapacityLimit + 1}", ErrorCode.MaxCapacityLimitExceeded)
   }
   if (workingCapacity > maxCapacity) {
     throw CapacityException(

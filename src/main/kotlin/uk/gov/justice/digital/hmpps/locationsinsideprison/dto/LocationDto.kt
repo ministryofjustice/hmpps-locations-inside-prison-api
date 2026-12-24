@@ -14,6 +14,7 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.DeactivatedReason
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.LinkedTransaction
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.LocationAttribute
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.LocationType
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.MAX_VIRTUAL_LOCATION_CAPACITY
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.NonResidentialLocationType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.NonResidentialUsageType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.ResidentialHousingType
@@ -341,8 +342,8 @@ data class NonResidentialUsageDto(
 @Schema(description = "Capacity")
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class Capacity(
-  @param:Schema(description = "Max capacity of the cell", example = "2", required = true)
-  @field:Max(value = 99, message = "Max capacity cannot be greater than 99")
+  @param:Schema(description = "Max capacity of the location. Up to 99 for a cell, or 999 for a virtual location (RECP, COURT, TAP or CSWAP)", example = "2", required = true)
+  @field:Max(value = MAX_VIRTUAL_LOCATION_CAPACITY.toLong(), message = "Max capacity cannot be greater than $MAX_VIRTUAL_LOCATION_CAPACITY")
   @field:PositiveOrZero(message = "Max capacity cannot be less than 0")
   val maxCapacity: Int = 0,
   @param:Schema(description = "Working capacity of the cell", example = "1", required = true)

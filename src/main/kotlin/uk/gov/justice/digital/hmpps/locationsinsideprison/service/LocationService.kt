@@ -925,48 +925,47 @@ class LocationService(
         type = TransactionType.CAPACITY_CHANGE,
         detail = "Capacities for ${locCapChange.getKey()} w/c changed from ${locCapChange.calcWorkingCapacity()} to $workingCapacity, max capacity changed from ${locCapChange.capacity?.maxCapacity} to $maxCapacity and CNA changed from ${locCapChange.capacity?.certifiedNormalAccommodation} to $cna",
       )
-      if (changeMustBeApproved) {
-        if (locCapChange is Cell) {
-          validateCapacity(
-            locationKey = locCapChange.getKey(),
-            certifiedNormalAccommodation = cna,
-            workingCapacity = workingCapacity,
-            maxCapacity = maxCapacity,
-            accommodationType = locCapChange.accommodationType,
-            specialistCellTypes = locCapChange.getSpecialistCellTypesForCell(),
-            temporarilyDeactivated = locCapChange.isTemporarilyDeactivated(),
-          )
-          trackingTx = linkedTransaction ?: sharedLocationService.createLinkedTransaction(
-            prisonId = locCapChange.prisonId,
-            type = TransactionType.REQUEST_CERTIFICATION_APPROVAL,
-            detail = "Capacity request change for ${locCapChange.getKey()} w/c changing from ${locCapChange.calcWorkingCapacity()} to $workingCapacity, max capacity changing from ${locCapChange.capacity?.maxCapacity} to $maxCapacity and CNA changing from ${locCapChange.capacity?.certifiedNormalAccommodation} to $cna",
-          )
-          val approvalRequest = locCapChange.requestApprovalForCapacityChange(
-            requestedDate = trackingTx.txStartTime,
-            requestedBy = trackingTx.transactionInvokedBy,
-            newWorkingCapacity = workingCapacity,
-            newMaxCapacity = maxCapacity,
-            newCna = cna,
-            reasonForChange = reasonForChange,
-          )
-          approvalRequest.locations.forEach { subLocation ->
-            // Current values come from the certificate when present; the requested values are always applied
-            // so the pending capacity is correct even for a location without a certificate row.
-            cellCertificateRepository.findByPrisonIdAndPathHierarchy(locCapChange.prisonId, subLocation.pathHierarchy)
-              ?.let { currentCellCert ->
-                subLocation.currentWorkingCapacity = currentCellCert.workingCapacity
-                subLocation.currentMaxCapacity = currentCellCert.maxCapacity
-                subLocation.currentCertifiedNormalAccommodation = currentCellCert.certifiedNormalAccommodation
-              }
-            subLocation.workingCapacity = workingCapacity
-            subLocation.maxCapacity = maxCapacity
-            subLocation.certifiedNormalAccommodation = cna
-          }
-          approvalRequest.refreshCapacities()
-          cellLocationRepository.saveAndFlush(locCapChange)
-
-          approvalRequestDto = approvalRequest.toDto()
+      // Virtual locations (RECP, COURT, TAP and CSWAP) are not on the cell certificate, so there is nothing to approve
+      if (changeMustBeApproved && locCapChange is Cell) {
+        validateCapacity(
+          locationKey = locCapChange.getKey(),
+          certifiedNormalAccommodation = cna,
+          workingCapacity = workingCapacity,
+          maxCapacity = maxCapacity,
+          accommodationType = locCapChange.accommodationType,
+          specialistCellTypes = locCapChange.getSpecialistCellTypesForCell(),
+          temporarilyDeactivated = locCapChange.isTemporarilyDeactivated(),
+        )
+        trackingTx = linkedTransaction ?: sharedLocationService.createLinkedTransaction(
+          prisonId = locCapChange.prisonId,
+          type = TransactionType.REQUEST_CERTIFICATION_APPROVAL,
+          detail = "Capacity request change for ${locCapChange.getKey()} w/c changing from ${locCapChange.calcWorkingCapacity()} to $workingCapacity, max capacity changing from ${locCapChange.capacity?.maxCapacity} to $maxCapacity and CNA changing from ${locCapChange.capacity?.certifiedNormalAccommodation} to $cna",
+        )
+        val approvalRequest = locCapChange.requestApprovalForCapacityChange(
+          requestedDate = trackingTx.txStartTime,
+          requestedBy = trackingTx.transactionInvokedBy,
+          newWorkingCapacity = workingCapacity,
+          newMaxCapacity = maxCapacity,
+          newCna = cna,
+          reasonForChange = reasonForChange,
+        )
+        approvalRequest.locations.forEach { subLocation ->
+          // Current values come from the certificate when present; the requested values are always applied
+          // so the pending capacity is correct even for a location without a certificate row.
+          cellCertificateRepository.findByPrisonIdAndPathHierarchy(locCapChange.prisonId, subLocation.pathHierarchy)
+            ?.let { currentCellCert ->
+              subLocation.currentWorkingCapacity = currentCellCert.workingCapacity
+              subLocation.currentMaxCapacity = currentCellCert.maxCapacity
+              subLocation.currentCertifiedNormalAccommodation = currentCellCert.certifiedNormalAccommodation
+            }
+          subLocation.workingCapacity = workingCapacity
+          subLocation.maxCapacity = maxCapacity
+          subLocation.certifiedNormalAccommodation = cna
         }
+        approvalRequest.refreshCapacities()
+        cellLocationRepository.saveAndFlush(locCapChange)
+
+        approvalRequestDto = approvalRequest.toDto()
       } else {
         locCapChange.setCapacity(
           maxCapacity = maxCapacity,
