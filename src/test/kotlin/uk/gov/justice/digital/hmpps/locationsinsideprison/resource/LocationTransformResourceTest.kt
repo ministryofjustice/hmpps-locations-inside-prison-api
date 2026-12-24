@@ -15,6 +15,7 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.Capacity
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.SpecialistCellType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.UsedForType
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.buildCell
+import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.buildVirtualResidentialLocation
 import uk.gov.justice.hmpps.test.kotlin.auth.WithMockAuthUser
 import uk.gov.justice.digital.hmpps.locationsinsideprison.dto.Capacity as CapacityDto
 @WithMockAuthUser(username = EXPECTED_USERNAME)
@@ -951,6 +952,36 @@ class LocationTransformResourceTest : CommonDataTestBase() {
       }
 
       @Test
+      fun `cannot set the max capacity of a cell above 99`() {
+        prisonerSearchMockServer.stubSearchByLocations(cell1.prisonId, listOf(cell1.getPathHierarchy()), false)
+
+        assertThat(
+          webTestClient.put().uri("/locations/${cell1.id}/capacity")
+            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+            .header("Content-Type", "application/json")
+            .bodyValue(jsonString(CapacityDto(workingCapacity = 1, maxCapacity = 100)))
+            .exchange()
+            .expectStatus().isEqualTo(400)
+            .expectBody<ErrorResponse>()
+            .returnResult().responseBody!!.errorCode,
+        ).isEqualTo(ErrorCode.MaxCapacityLimitExceeded.errorCode)
+      }
+
+      @Test
+      fun `cannot set the max capacity of a temporary holding location above 999`() {
+        assertThat(
+          webTestClient.put().uri("/locations/${cswap.id}/capacity")
+            .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+            .header("Content-Type", "application/json")
+            .bodyValue(jsonString(CapacityDto(workingCapacity = 0, maxCapacity = 1000)))
+            .exchange()
+            .expectStatus().isEqualTo(400)
+            .expectBody<ErrorResponse>()
+            .returnResult().responseBody!!.errorCode,
+        ).isEqualTo(102)
+      }
+
+      @Test
       fun `cannot have a max cap below a working cap`() {
         prisonerSearchMockServer.stubSearchByLocations(cell1.prisonId, listOf(cell1.getPathHierarchy()), false)
 
@@ -1116,6 +1147,56 @@ class LocationTransformResourceTest : CommonDataTestBase() {
         getDomainEvents(1).let {
           assertThat(it.map { message -> message.eventType to message.additionalInformation?.key }).containsExactlyInAnyOrder(
             "location.inside.prison.amended" to "MDI-CSWAP",
+          )
+        }
+      }
+
+      @Test
+      fun `can set the max capacity of a temporary holding location above 99`() {
+        prisonerSearchMockServer.stubSearchByLocations(cswap.prisonId, listOf(cswap.getPathHierarchy()), false)
+
+        webTestClient.put().uri("/locations/${cswap.id}/capacity")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+          .header("Content-Type", "application/json")
+          .bodyValue(jsonString(CapacityDto(workingCapacity = 0, maxCapacity = 200)))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.capacity.maxCapacity").isEqualTo(200)
+          .jsonPath("$.capacity.workingCapacity").isEqualTo(0)
+
+        getDomainEvents(1).let {
+          assertThat(it.map { message -> message.eventType to message.additionalInformation?.key }).containsExactlyInAnyOrder(
+            "location.inside.prison.amended" to "MDI-CSWAP",
+          )
+        }
+      }
+
+      @Test
+      fun `can change the capacity of a temporary holding location without approval at a prison that requires approval for certificate changes`() {
+        val tap = repository.save(
+          buildVirtualResidentialLocation(
+            prisonId = "LEI",
+            pathHierarchy = "TAP",
+            localName = "TAP",
+            capacity = Capacity(maxCapacity = 99, workingCapacity = 0),
+          ),
+        )
+        prisonerSearchMockServer.stubSearchByLocations(tap.prisonId, listOf(tap.getPathHierarchy()), false)
+
+        webTestClient.put().uri("/locations/${tap.id}/capacity")
+          .headers(setAuthorisation(roles = listOf("ROLE_MAINTAIN_LOCATIONS"), scopes = listOf("write")))
+          .header("Content-Type", "application/json")
+          .bodyValue(jsonString(CapacityDto(workingCapacity = 0, maxCapacity = 200)))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody()
+          .jsonPath("$.capacity.maxCapacity").isEqualTo(200)
+          .jsonPath("$.pendingApprovalRequestId").doesNotExist()
+
+        getDomainEvents(1).let {
+          assertThat(it.map { message -> message.eventType to message.additionalInformation?.key }).containsExactlyInAnyOrder(
+            "location.inside.prison.amended" to "LEI-TAP",
           )
         }
       }
