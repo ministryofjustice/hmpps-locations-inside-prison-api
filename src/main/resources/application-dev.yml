@@ -7,7 +7,7 @@ api:
       oauth: http://localhost:9090/auth
       prisoner-search: http://localhost:8083
       prison-register: http://localhost:8084
-      prison-api: http://localhost:8085
+      person-location: http://localhost:8085
       manage-users: http://localhost:8082
 
 management.endpoint:

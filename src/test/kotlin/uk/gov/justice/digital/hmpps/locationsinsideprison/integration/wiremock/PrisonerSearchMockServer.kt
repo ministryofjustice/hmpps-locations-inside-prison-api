@@ -153,6 +153,18 @@ class PrisonerSearchMockServer : WireMockServer(WIREMOCK_PORT) {
     )
   }
 
+  fun stubNoPrisonersInPrison(prisonId: String) {
+    stubFor(
+      get(urlPathMatching("/prisoner-search/prison/$prisonId"))
+        .willReturn(
+          aResponse()
+            .withHeader("Content-Type", "application/json")
+            .withBody(mapper.writeValueAsBytes(SearchResult(content = emptyList())))
+            .withStatus(200),
+        ),
+    )
+  }
+
   fun stubAllPrisonersInPrison(
     prisonId: String,
   ) {

@@ -37,7 +37,7 @@ class HealthCheckTest : SqsIntegrationTestBase() {
     hmppsAuthMockServer.stubHealthPing(200)
     prisonerSearchMockServer.stubHealthPing(200)
     prisonRegisterMockServer.stubHealthPing(200)
-    prisonApiMockServer.stubHealthPing(200)
+    personLocationMockServer.stubHealthPing(200)
     manageUsersApiMockServer.stubHealthPing(200)
   }
 

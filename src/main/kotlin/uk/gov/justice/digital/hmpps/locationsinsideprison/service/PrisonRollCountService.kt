@@ -19,6 +19,7 @@ import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.getReceptionLocati
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.PrisonConfigurationRepository
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.ResidentialLocationRepository
 import uk.gov.justice.digital.hmpps.locationsinsideprison.resource.LocationNotFoundException
+import uk.gov.justice.digital.hmpps.locationsinsideprison.resource.PrisonNotFoundException
 import java.time.Clock
 import java.time.LocalDate
 import java.util.*
@@ -30,7 +31,8 @@ import kotlin.jvm.optionals.getOrNull
 class PrisonRollCountService(
   private val residentialLocationRepository: ResidentialLocationRepository,
   private val prisonerLocationService: PrisonerLocationService,
-  private val prisonApiService: PrisonApiService,
+  private val personLocationService: PersonLocationService,
+  private val prisonService: PrisonService,
   private val prisonConfigurationRepository: PrisonConfigurationRepository,
   private val clock: Clock,
 
@@ -40,15 +42,10 @@ class PrisonRollCountService(
   }
 
   fun getPrisonRollCount(prisonId: String, includeCells: Boolean = false): PrisonRollCount {
-    val movements = prisonApiService.getMovementTodayInAndOutOfPrison(prisonId)
-
-    val doubleMoveCount = if (movements.inOutMovementsToday.out > 1) {
-      getConsecutiveOutMoveCount(prisonApiService.getOffenderMovementOutOfPrison(prisonId, LocalDate.now(clock)))
-    } else {
-      0
-    }
-
+    val movements = personLocationService.getMovementsToday(prisonId)
     val listOfPrisoners = prisonerLocationService.prisonersInPrisonAllLocations(prisonId)
+    if (listOfPrisoners.isEmpty() && movements.isEmpty()) prisonService.checkPrisonExists(prisonId)
+
     val mapOfPrisoners = listOfPrisoners.filter { it.cellLocation != null }.groupBy { it.cellLocation!! }
     val numOvernights = getNumOvernights(listOfPrisoners)
 
@@ -57,7 +54,6 @@ class PrisonRollCountService(
       mapOfPrisoners,
       listOfPrisoners,
       movements,
-      doubleMoveCount,
       numOvernights,
       includeCells,
       residentialLocationRepository.findAllByPrisonIdAndParentIsNull(prisonId),
@@ -94,8 +90,7 @@ class PrisonRollCountService(
     prisonId: String,
     mapOfPrisoners: Map<String, List<Prisoner>>,
     listOfPrisoners: List<Prisoner>,
-    movements: PrisonRollMovementInfo,
-    doubleMoveCount: Int,
+    movements: PrisonMovementsToday,
     numOvernights: Int,
     includeCells: Boolean,
     residentialLocations: List<ResidentialLocation>,
@@ -114,12 +109,12 @@ class PrisonRollCountService(
 
     val prisonRollCount = PrisonRollCount(
       prisonId = prisonId,
-      numUnlockRollToday = unlockRoll(currentRoll, movements.inOutMovementsToday, doubleMoveCount),
+      numUnlockRollToday = unlockRoll(currentRoll, movements),
       numCurrentPopulation = currentRoll,
-      numOutToday = movements.inOutMovementsToday.out,
-      numArrivedToday = movements.inOutMovementsToday.`in`,
+      numOutToday = movements.departed,
+      numArrivedToday = movements.arrived,
       numInReception = numInReception,
-      numStillToArrive = movements.enRouteToday,
+      numStillToArrive = movements.enRoute,
       numNoCellAllocated = numNoCellAllocated,
       numOvernights = numOvernights,
       totals = locationRollCount(locations, filterSeg),
@@ -157,30 +152,18 @@ class PrisonRollCountService(
 }
 
 /**
+ * Neither Prisoner Search nor Person Location reports an unknown prison, so one looks like an empty prison. Only called
+ * when there is nobody to count, so that the roll count of a prison in use never depends on Prison Register.
+ */
+internal fun PrisonService.checkPrisonExists(prisonId: String) {
+  if (prisonId !in getPrisonNames()) throw PrisonNotFoundException(prisonId)
+}
+
+/**
  * The number of prisoners at the start of the day: those here now, less today's arrivals, plus those who have left.
  * Shared by the full roll count and the summary so that both always give the same figure.
  */
-internal fun unlockRoll(currentRoll: Int, movementsToday: MovementCount, consecutiveOutMoves: Int): Int = currentRoll - movementsToday.`in` + movementsToday.out - consecutiveOutMoves
-
-internal fun getConsecutiveOutMoveCount(offenderMovements: List<OffenderMovement>): Int {
-  if (offenderMovements.isEmpty()) return 0
-
-  val duplicateOffenderIds = offenderMovements
-    .filter { !it.movementSequence.isNullOrBlank() }
-    .groupBy { it.offenderNo }
-    .filterValues { it.size > 1 }
-    .keys
-
-  return duplicateOffenderIds.sumOf { offenderId ->
-    offenderMovements
-      .filter { it.offenderNo == offenderId }
-      .count { movement ->
-        offenderMovements.any {
-          it.movementSequence?.toIntOrNull() == movement.movementSequence?.toIntOrNull()?.minus(1) && it.offenderNo == movement.offenderNo
-        }
-      }
-  }
-}
+internal fun unlockRoll(currentRoll: Int, movementsToday: PrisonMovementsToday): Int = currentRoll - movementsToday.arrived + movementsToday.departed
 
 data class ResidentialPrisonerLocation(
   val locationId: UUID,

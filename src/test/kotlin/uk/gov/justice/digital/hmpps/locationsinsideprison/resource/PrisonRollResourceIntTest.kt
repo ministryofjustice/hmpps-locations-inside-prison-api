@@ -14,18 +14,19 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.cache.CacheManager
 import org.springframework.http.HttpStatus
 import org.springframework.test.json.JsonCompareMode
+import uk.gov.justice.digital.hmpps.locationsinsideprison.config.CacheConfiguration
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.CommonDataTestBase
 import uk.gov.justice.digital.hmpps.locationsinsideprison.jpa.repository.PrisonConfigurationRepository
-import uk.gov.justice.digital.hmpps.locationsinsideprison.service.MovementCount
-import uk.gov.justice.digital.hmpps.locationsinsideprison.service.OffenderMovement
-import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollMovementInfo
+import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonDto
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollSummary
 import uk.gov.justice.digital.hmpps.locationsinsideprison.service.PrisonRollSummaryKey
 import java.time.Duration
-import java.time.LocalDate
 
 class PrisonRollResourceIntTest : CommonDataTestBase() {
 
@@ -34,6 +35,16 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
 
   @Autowired
   private lateinit var prisonRollSummaryCache: AsyncCache<PrisonRollSummaryKey, PrisonRollSummary>
+
+  @Autowired
+  private lateinit var cacheManager: CacheManager
+
+  private fun stubPrisonRegister(vararg prisonIds: String) {
+    cacheManager.getCache(CacheConfiguration.PRISON_NAMES_CACHE_NAME)?.clear()
+    prisonRegisterMockServer.stubGetAllPrisons(
+      prisonIds.map { PrisonDto(prisonId = it, prisonName = it, active = true, male = true, female = false, contracted = false, lthse = false) },
+    )
+  }
 
   @DisplayName("GET /prison/roll-count/{prisonId}")
   @Nested
@@ -79,10 +90,27 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
 
       @Test
       fun `Not found when prison does not exist`() {
+        stubPrisonRegister("MDI")
+        prisonerSearchMockServer.stubNoPrisonersInPrison("XXI")
+        personLocationMockServer.stubMovementsToday("XXI")
+
         webTestClient.get().uri("/prison/roll-count/XXI")
           .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
           .exchange()
           .expectStatus().isNotFound
+      }
+
+      @Test
+      fun `a prison with nobody in it is still found`() {
+        stubPrisonRegister("MDI")
+        prisonerSearchMockServer.stubNoPrisonersInPrison("MDI")
+        personLocationMockServer.stubMovementsToday("MDI")
+
+        webTestClient.get().uri("/prison/roll-count/MDI")
+          .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
+          .exchange()
+          .expectStatus().isOk
+          .expectBody().jsonPath("numCurrentPopulation").isEqualTo(0)
       }
     }
 
@@ -92,15 +120,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       @Test
       fun `can obtain a role count for NMI`() {
         prisonerSearchMockServer.stubAllPrisonersInPrison(cell1N.prisonId)
-        prisonApiMockServer.stubMovementsToday(cell1N.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(2, 1), enRouteToday = 1))
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = cell1N.prisonId,
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "OUT", movementSequence = "1"),
-          ),
-        )
+        personLocationMockServer.stubMovementsToday(cell1N.prisonId, arrived = 2, departed = 1, enRoute = 1)
 
         webTestClient.get().uri("/prison/roll-count/NMI")
           .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
@@ -170,7 +190,6 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       @Test
       fun `can obtain a role count for MDI sub-level`() {
         prisonerSearchMockServer.stubSearchByLocations(landingZ1.prisonId, landingZ1.cellLocations().map { it.getPathHierarchy() }, true)
-        prisonApiMockServer.stubMovementsToday(landingZ1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 2), enRouteToday = 2))
 
         webTestClient.get().uri("/prison/roll-count/${landingZ1.prisonId}/cells-only/${landingZ1.id!!}")
           .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
@@ -302,7 +321,6 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
           returnResult = true,
           numberOfPrisonersInCell = 3,
         )
-        prisonApiMockServer.stubMovementsToday(landingZ1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 2), enRouteToday = 2))
 
         webTestClient.get().uri("/prison/roll-count/${landingZ1.prisonId}/cells-only/${landingZ1.id!!}")
           .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
@@ -372,16 +390,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       @Test
       fun `can obtain a role count for MDI`() {
         prisonerSearchMockServer.stubAllPrisonersInPrison(cell1.prisonId)
-        prisonApiMockServer.stubMovementsToday(cell1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 2), enRouteToday = 2))
-        prisonApiMockServer.stubOffenderMovementsToday(prisonId = cell1.prisonId, date = LocalDate.now(clock), offenderMovements = emptyList())
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = cell1.prisonId,
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "OUT", movementSequence = "1"),
-          ),
-        )
+        personLocationMockServer.stubMovementsToday(cell1.prisonId, arrived = 1, departed = 2, enRoute = 2)
 
         webTestClient.get().uri("/prison/roll-count/MDI")
           .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
@@ -502,15 +511,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       fun `can obtain a role count for MDI with num overnights`() {
         prisonerSearchMockServer.stubAllPrisonersInPrison(prisonId = cell1.prisonId)
 
-        prisonApiMockServer.stubMovementsToday(cell1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 2), enRouteToday = 2))
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = cell1.prisonId,
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "OUT", movementSequence = "1"),
-          ),
-        )
+        personLocationMockServer.stubMovementsToday(cell1.prisonId, arrived = 1, departed = 2, enRoute = 2)
         webTestClient.get().uri("/prison/roll-count/MDI")
           .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
           .exchange()
@@ -526,16 +527,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
         }
 
         prisonerSearchMockServer.stubAllPrisonersInPrison(cell1.prisonId)
-        prisonApiMockServer.stubMovementsToday(cell1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 2), enRouteToday = 2))
-        prisonApiMockServer.stubOffenderMovementsToday(prisonId = cell1.prisonId, date = LocalDate.now(clock), offenderMovements = emptyList())
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = cell1.prisonId,
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "OUT", movementSequence = "1"),
-          ),
-        )
+        personLocationMockServer.stubMovementsToday(cell1.prisonId, arrived = 1, departed = 2, enRoute = 2)
 
         webTestClient.get().uri("/prison/roll-count/MDI")
           .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
@@ -655,15 +647,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       @Test
       fun `can obtain a role count for MDI with cells`() {
         prisonerSearchMockServer.stubAllPrisonersInPrison(cell1.prisonId)
-        prisonApiMockServer.stubMovementsToday(cell1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 2), enRouteToday = 2))
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = cell1.prisonId,
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "OUT", movementSequence = "1"),
-          ),
-        )
+        personLocationMockServer.stubMovementsToday(cell1.prisonId, arrived = 1, departed = 2, enRoute = 2)
 
         webTestClient.get().uri("/prison/roll-count/MDI?include-cells=true")
           .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
@@ -829,135 +813,6 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
             JsonCompareMode.LENIENT,
           )
       }
-
-      @Test
-      fun `can obtain a role count for MDI with an offender moving to court and then released`() {
-        prisonerSearchMockServer.stubAllPrisonersInPrison(cell1.prisonId)
-        prisonApiMockServer.stubMovementsToday(cell1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 3), enRouteToday = 2))
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = cell1.prisonId,
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1001AA", movementType = "REL", movementSequence = "2"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "OUT", movementSequence = "1"),
-          ),
-        )
-
-        webTestClient.get().uri("/prison/roll-count/MDI?include-cells=false")
-          .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
-          .exchange()
-          .expectStatus().isOk
-          .expectBody().json(
-            """ 
-            {
-              "prisonId": "MDI",
-              "numUnlockRollToday": 8,
-              "numCurrentPopulation": 7,
-              "numArrivedToday": 1,
-              "numInReception": 4,
-              "numStillToArrive": 2,
-              "numOutToday": 3,
-              "numNoCellAllocated": 1,
-              "totals": {
-                "bedsInUse": 2,
-                "currentlyInCell": 1,
-                "currentlyOut": 1,
-                "workingCapacity": 4,
-                "netVacancies": 3,
-                "outOfOrder": 1
-              }
-            }        
-            """.trimIndent(),
-            JsonCompareMode.LENIENT,
-          )
-      }
-
-      @Test
-      fun `can obtain a role count for MDI with two offenders moving to court and then released`() {
-        prisonerSearchMockServer.stubAllPrisonersInPrison(cell1.prisonId)
-        prisonApiMockServer.stubMovementsToday(cell1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 4), enRouteToday = 2))
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = cell1.prisonId,
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1001AA", movementType = "REL", movementSequence = "2"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "REL", movementSequence = "2"),
-          ),
-        )
-
-        webTestClient.get().uri("/prison/roll-count/MDI?include-cells=false")
-          .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
-          .exchange()
-          .expectStatus().isOk
-          .expectBody().json(
-            """ 
-            {
-              "prisonId": "MDI",
-              "numUnlockRollToday": 8,
-              "numCurrentPopulation": 7,
-              "numArrivedToday": 1,
-              "numInReception": 4,
-              "numStillToArrive": 2,
-              "numOutToday": 4,
-              "numNoCellAllocated": 1,
-              "totals": {
-                "bedsInUse": 2,
-                "currentlyInCell": 1,
-                "currentlyOut": 1,
-                "workingCapacity": 4,
-                "netVacancies": 3,
-                "outOfOrder": 1
-              }
-            }        
-            """.trimIndent(),
-            JsonCompareMode.LENIENT,
-          )
-      }
-
-      @Test
-      fun `can obtain a role count for MDI with an offender moving to court and then back and then released`() {
-        prisonerSearchMockServer.stubAllPrisonersInPrison(cell1.prisonId)
-        prisonApiMockServer.stubMovementsToday(cell1.prisonId, PrisonRollMovementInfo(inOutMovementsToday = MovementCount(1, 2), enRouteToday = 2))
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = cell1.prisonId,
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1001AA", movementType = "REL", movementSequence = "3"), // moved back into prison then released later, so a non-sequential sequence
-          ),
-        )
-
-        webTestClient.get().uri("/prison/roll-count/MDI?include-cells=false")
-          .headers(setAuthorisation(roles = listOf("ESTABLISHMENT_ROLL")))
-          .exchange()
-          .expectStatus().isOk
-          .expectBody().json(
-            """ 
-            {
-              "prisonId": "MDI",
-              "numUnlockRollToday": 8,
-              "numCurrentPopulation": 7,
-              "numArrivedToday": 1,
-              "numInReception": 4,
-              "numStillToArrive": 2,
-              "numOutToday": 2,
-              "numNoCellAllocated": 1,
-              "totals": {
-                "bedsInUse": 2,
-                "currentlyInCell": 1,
-                "currentlyOut": 1,
-                "workingCapacity": 4,
-                "netVacancies": 3,
-                "outOfOrder": 1
-              }
-            }        
-            """.trimIndent(),
-            JsonCompareMode.LENIENT,
-          )
-      }
     }
   }
 
@@ -969,7 +824,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
     fun setUp() {
       prisonRollSummaryCache.synchronous().invalidateAll()
       prisonerSearchMockServer.resetAll()
-      prisonApiMockServer.resetAll()
+      personLocationMockServer.resetAll()
     }
 
     @Nested
@@ -1009,9 +864,22 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
 
       @Test
       fun `not found when the prison does not exist`() {
+        stubPrisonRegister("LEI")
         prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("XXI", total = 0)
+        personLocationMockServer.stubMovementsToday("XXI")
 
-        getSummary("XXI").expectStatus().isNotFound
+        repeat(2) { getSummary("XXI").expectStatus().isNotFound }
+      }
+
+      @Test
+      fun `a prison with nobody in it is still found`() {
+        stubPrisonRegister("LEI")
+        prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("LEI", total = 0)
+        personLocationMockServer.stubMovementsToday("LEI")
+
+        getSummary("LEI")
+          .expectStatus().isOk
+          .expectBody().jsonPath("numCurrentPopulation").isEqualTo(0)
       }
     }
 
@@ -1022,21 +890,12 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       fun `returns the same figures as the full roll count`() {
         prisonerSearchMockServer.stubAllPrisonersInPrison("NMI")
         prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("NMI", total = 7)
-        prisonApiMockServer.stubMovementsToday("NMI", PrisonRollMovementInfo(inOutMovementsToday = MovementCount(2, 3), enRouteToday = 1))
-        prisonApiMockServer.stubOffenderMovementsToday(
-          prisonId = "NMI",
-          date = LocalDate.now(clock),
-          offenderMovements = listOf(
-            OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-            OffenderMovement(offenderNo = "A1001AA", movementType = "REL", movementSequence = "2"),
-            OffenderMovement(offenderNo = "A1006AA", movementType = "CRT", movementSequence = "1"),
-          ),
-        )
+        personLocationMockServer.stubMovementsToday("NMI", arrived = 2, departed = 3, enRoute = 1)
 
         val expected = """
           {
             "prisonId": "NMI",
-            "numUnlockRollToday": 7,
+            "numUnlockRollToday": 8,
             "numCurrentPopulation": 7,
             "numArrivedToday": 2,
             "numOutToday": 3
@@ -1057,7 +916,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       @Test
       fun `works for a prison with no locations in this service, and asks other services only once`() {
         prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("BXI", total = 592)
-        prisonApiMockServer.stubMovementsToday("BXI", PrisonRollMovementInfo(inOutMovementsToday = MovementCount(4, 1), enRouteToday = 0))
+        personLocationMockServer.stubMovementsToday("BXI", arrived = 4, departed = 1, enRoute = 0)
 
         repeat(3) {
           getSummary("BXI")
@@ -1068,7 +927,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
         }
 
         prisonerSearchMockServer.verify(1, postRequestedFor(urlPathEqualTo("/attribute-search")))
-        prisonApiMockServer.verify(1, anyRequestedFor(anyUrl()))
+        personLocationMockServer.verify(1, anyRequestedFor(anyUrl()))
       }
     }
 
@@ -1078,15 +937,15 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       @Test
       fun `still returns the figures when both services drop a connection`() {
         prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("LEI", total = 1000)
-        prisonApiMockServer.stubMovementsToday("LEI")
-        listOf(prisonerSearchMockServer, prisonApiMockServer).forEach { it.dropFirstConnection() }
+        personLocationMockServer.stubMovementsToday("LEI")
+        listOf(prisonerSearchMockServer, personLocationMockServer).forEach { it.dropFirstConnection() }
 
         getSummary("LEI")
           .expectStatus().isOk
           .expectBody().jsonPath("numCurrentPopulation").isEqualTo(1000)
 
         prisonerSearchMockServer.verify(2, postRequestedFor(urlPathEqualTo("/attribute-search")))
-        prisonApiMockServer.verify(2, anyRequestedFor(anyUrl()))
+        personLocationMockServer.verify(2, anyRequestedFor(anyUrl()))
       }
 
       private fun WireMockServer.dropFirstConnection() = stubFor(
@@ -1100,7 +959,7 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
 
       @BeforeEach
       fun setUp() {
-        prisonApiMockServer.stubMovementsToday("LEI")
+        personLocationMockServer.stubMovementsToday("LEI")
       }
 
       @Test
@@ -1115,6 +974,27 @@ class PrisonRollResourceIntTest : CommonDataTestBase() {
       @Test
       fun `a response without a total is an error, not an empty prison`() {
         prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("LEI", total = null)
+
+        getSummary("LEI").expectStatus().is5xxServerError
+      }
+    }
+
+    @Nested
+    inner class WhenPersonLocationHasProblems {
+
+      @ParameterizedTest
+      @ValueSource(
+        strings = [
+          """{"departed": 5, "enRoute": 0}""",
+          """{"arrived": 5, "enRoute": 0}""",
+          """{"arrived": 5, "departed": 5}""",
+          """{"arrived": 5, "departed": null, "enRoute": 0}""",
+          "",
+        ],
+      )
+      fun `a response without one of the figures is an error, not a prison with no movements`(body: String) {
+        prisonerSearchMockServer.stubCountPrisonersCurrentlyIn("LEI", total = 1000)
+        personLocationMockServer.stubMovementsToday("LEI", body)
 
         getSummary("LEI").expectStatus().is5xxServerError
       }

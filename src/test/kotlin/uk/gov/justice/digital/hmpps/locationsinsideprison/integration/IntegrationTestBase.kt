@@ -14,7 +14,7 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import uk.gov.justice.digital.hmpps.locationsinsideprison.SYSTEM_USERNAME
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.wiremock.HmppsAuthMockServer
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.wiremock.ManageUsersApiMockServer
-import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.wiremock.PrisonApiMockServer
+import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.wiremock.PersonLocationMockServer
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.wiremock.PrisonRegisterMockServer
 import uk.gov.justice.digital.hmpps.locationsinsideprison.integration.wiremock.PrisonerSearchMockServer
 import uk.gov.justice.hmpps.test.kotlin.auth.JwtAuthorisationHelper
@@ -45,7 +45,7 @@ abstract class IntegrationTestBase : TestBase() {
     val prisonRegisterMockServer = PrisonRegisterMockServer()
 
     @JvmField
-    val prisonApiMockServer = PrisonApiMockServer()
+    val personLocationMockServer = PersonLocationMockServer()
 
     @JvmField
     val manageUsersApiMockServer = ManageUsersApiMockServer()
@@ -57,7 +57,7 @@ abstract class IntegrationTestBase : TestBase() {
       hmppsAuthMockServer.stubGrantToken()
       prisonerSearchMockServer.start()
       prisonRegisterMockServer.start()
-      prisonApiMockServer.start()
+      personLocationMockServer.start()
       manageUsersApiMockServer.start()
     }
 
@@ -65,7 +65,7 @@ abstract class IntegrationTestBase : TestBase() {
     @JvmStatic
     fun stopMocks() {
       manageUsersApiMockServer.stop()
-      prisonApiMockServer.stop()
+      personLocationMockServer.stop()
       prisonRegisterMockServer.stop()
       prisonerSearchMockServer.stop()
       hmppsAuthMockServer.stop()

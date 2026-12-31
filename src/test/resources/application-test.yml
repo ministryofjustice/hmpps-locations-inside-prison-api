@@ -11,7 +11,7 @@ api:
       oauth: http://localhost:8090/auth
       prisoner-search: http://localhost:8094
       prison-register: http://localhost:8095
-      prison-api: http://localhost:8096
+      person-location: http://localhost:8096
       manage-users: http://localhost:8082
 
 spring:

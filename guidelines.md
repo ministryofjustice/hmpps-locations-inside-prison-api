@@ -27,7 +27,7 @@ To build the project and run checks:
 
 To run against dev services, set the following environment variables:
 - `API_BASE_URL_OAUTH=https://sign-in-dev.hmpps.service.justice.gov.uk/auth`
-- `API_BASE_URL_PRISON=https://prison-api-dev.prison.service.justice.gov.uk`
+- `API_BASE_URL_PERSON_LOCATION=https://person-location-api-dev.hmpps.service.justice.gov.uk`
 - `LOCATIONS_INSIDE_PRISON_API_CLIENT_ID=[your client id]`
 - `LOCATIONS_INSIDE_PRISON_API_CLIENT_SECRET=[your client secret]`
 

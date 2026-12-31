@@ -26,7 +26,8 @@ import java.util.concurrent.TimeoutException
 @Service
 class PrisonRollSummaryService(
   private val prisonerSearchService: PrisonerSearchService,
-  private val prisonApiService: PrisonApiService,
+  private val personLocationService: PersonLocationService,
+  private val prisonService: PrisonService,
   private val prisonRollSummaryCache: AsyncCache<PrisonRollSummaryKey, PrisonRollSummary>,
   private val clock: Clock,
   @param:Value($$"${roll-count.summary.timeout}") private val timeout: Duration,
@@ -45,37 +46,30 @@ class PrisonRollSummaryService(
     }
     // one caller giving up must not cancel the fetch for the others
     return Mono.fromFuture(summary, true).block()!!
+      .also { if (nobodyCounted(it)) prisonService.checkPrisonExists(prisonId) }
   }
+
+  private fun nobodyCounted(summary: PrisonRollSummary) = with(summary) { numCurrentPopulation == 0 && numArrivedToday == 0 && numOutToday == 0 }
 
   private fun fetchSummary(key: PrisonRollSummaryKey): Mono<PrisonRollSummary> = Mono.zip(
     prisonerSearchService.countPrisonersCurrentlyIn(key.prisonId),
-    prisonApiService.findMovementTodayInAndOutOfPrison(key.prisonId).map { it.inOutMovementsToday },
+    personLocationService.findMovementsToday(key.prisonId),
   )
-    .flatMap { figures ->
+    .map { figures ->
       val (currentRoll, movementsToday) = figures.t1 to figures.t2
-      consecutiveOutMoves(key, movementsToday).map { consecutiveOutMoves ->
-        PrisonRollSummary(
-          prisonId = key.prisonId,
-          numUnlockRollToday = unlockRoll(currentRoll, movementsToday, consecutiveOutMoves),
-          numCurrentPopulation = currentRoll,
-          numArrivedToday = movementsToday.`in`,
-          numOutToday = movementsToday.out,
-        )
-      }
+      PrisonRollSummary(
+        prisonId = key.prisonId,
+        numUnlockRollToday = unlockRoll(currentRoll, movementsToday),
+        numCurrentPopulation = currentRoll,
+        numArrivedToday = movementsToday.arrived,
+        numOutToday = movementsToday.departed,
+      )
     }
     .timeout(timeout)
     .onErrorMap(TimeoutException::class.java) {
       log.warn("Roll count summary for {} was not available within {}", key.prisonId, timeout)
       ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "Roll count summary for ${key.prisonId} is not available")
     }
-
-  private fun consecutiveOutMoves(key: PrisonRollSummaryKey, movementsToday: MovementCount): Mono<Int> = if (movementsToday.out > 1) {
-    prisonApiService.findOffenderMovementOutOfPrison(key.prisonId, key.date)
-      .defaultIfEmpty(emptyList())
-      .map(::getConsecutiveOutMoveCount)
-  } else {
-    Mono.just(0)
-  }
 }
 
 /** The date is part of the key so that yesterday's arrivals and departures are never shown after midnight. */

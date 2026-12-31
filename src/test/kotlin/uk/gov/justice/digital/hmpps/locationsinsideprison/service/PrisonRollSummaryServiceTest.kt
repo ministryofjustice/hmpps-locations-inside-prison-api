@@ -8,10 +8,9 @@ import org.awaitility.kotlin.await
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
-import org.mockito.kotlin.any
-import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.http.HttpStatus
 import org.springframework.web.server.ResponseStatusException
@@ -20,7 +19,6 @@ import reactor.core.publisher.Sinks
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
@@ -28,14 +26,15 @@ import kotlin.concurrent.thread
 class PrisonRollSummaryServiceTest {
 
   private val prisonerSearchService: PrisonerSearchService = mock()
-  private val prisonApiService: PrisonApiService = mock()
+  private val personLocationService: PersonLocationService = mock()
+  private val prisonService: PrisonService = mock()
   private val clock: Clock = mock()
   private var elapsed = Duration.ZERO
   private val cache: AsyncCache<PrisonRollSummaryKey, PrisonRollSummary> = Caffeine.newBuilder()
     .expireAfterWrite(Duration.ofMinutes(3))
     .ticker { elapsed.toNanos() }
     .buildAsync()
-  private val service = PrisonRollSummaryService(prisonerSearchService, prisonApiService, cache, clock, Duration.ofMillis(500))
+  private val service = PrisonRollSummaryService(prisonerSearchService, personLocationService, prisonService, cache, clock, Duration.ofMillis(500))
 
   @BeforeEach
   fun setUp() {
@@ -49,26 +48,13 @@ class PrisonRollSummaryServiceTest {
     assertThat(service.getPrisonRollSummary("LEI")).isEqualTo(
       PrisonRollSummary(prisonId = "LEI", numUnlockRollToday = 996, numCurrentPopulation = 1000, numArrivedToday = 5, numOutToday = 1),
     )
-    verify(prisonApiService, never()).findOffenderMovementOutOfPrison(any(), any())
   }
 
   @Test
-  fun `someone who leaves twice in a row is counted once in the unlock roll`() {
-    stubFigures("LEI", population = 1000, arrived = 5, out = 3)
-    whenever(prisonApiService.findOffenderMovementOutOfPrison("LEI", LocalDate.of(2026, 12, 18))).thenReturn(
-      Mono.just(
-        listOf(
-          OffenderMovement(offenderNo = "A1001AA", movementType = "CRT", movementSequence = "1"),
-          OffenderMovement(offenderNo = "A1001AA", movementType = "REL", movementSequence = "2"),
-          OffenderMovement(offenderNo = "A1002AA", movementType = "REL", movementSequence = "1"),
-        ),
-      ),
-    )
+  fun `does not depend on Prison Register for a prison in use`() {
+    service.getPrisonRollSummary("LEI")
 
-    val summary = service.getPrisonRollSummary("LEI")
-
-    assertThat(summary.numUnlockRollToday).isEqualTo(997)
-    assertThat(summary.numOutToday).isEqualTo(3)
+    verifyNoInteractions(prisonService)
   }
 
   @Test
@@ -135,19 +121,10 @@ class PrisonRollSummaryServiceTest {
   }
 
   @Test
-  fun `gives up when the list of people who have left is too slow`() {
-    stubFigures("LEI", population = 1000, arrived = 5, out = 3)
-    whenever(prisonApiService.findOffenderMovementOutOfPrison("LEI", LocalDate.of(2026, 12, 18))).thenReturn(Mono.never())
+  fun `gives up when the movement figures are too slow`() {
+    whenever(personLocationService.findMovementsToday("LEI")).thenReturn(Mono.never())
 
     assertTimesOut()
-  }
-
-  @Test
-  fun `an empty list of people who have left makes no change to the unlock roll`() {
-    stubFigures("LEI", population = 1000, arrived = 5, out = 3)
-    whenever(prisonApiService.findOffenderMovementOutOfPrison("LEI", LocalDate.of(2026, 12, 18))).thenReturn(Mono.empty())
-
-    assertThat(service.getPrisonRollSummary("LEI").numUnlockRollToday).isEqualTo(998)
   }
 
   private fun assertTimesOut() {
@@ -163,7 +140,7 @@ class PrisonRollSummaryServiceTest {
 
   private fun stubFigures(prisonId: String, population: Int, arrived: Int, out: Int) {
     whenever(prisonerSearchService.countPrisonersCurrentlyIn(prisonId)).thenReturn(Mono.just(population))
-    whenever(prisonApiService.findMovementTodayInAndOutOfPrison(prisonId))
-      .thenReturn(Mono.just(PrisonRollMovementInfo(inOutMovementsToday = MovementCount(arrived, out), enRouteToday = 0)))
+    whenever(personLocationService.findMovementsToday(prisonId))
+      .thenReturn(Mono.just(PrisonMovementsToday(arrived = arrived, departed = out, enRoute = 0)))
   }
 }
