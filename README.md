@@ -25,7 +25,7 @@ Environment variables to be set are as follows:
 
 ```
 API_BASE_URL_OAUTH=https://sign-in-dev.hmpps.service.justice.gov.uk/auth
-API_BASE_URL_PRISON=https://prison-api-dev.prison.service.justice.gov.uk
+API_BASE_URL_PERSON_LOCATION=https://person-location-api-dev.hmpps.service.justice.gov.uk
 LOCATIONS_INSIDE_PRISON_API_CLIENT_ID=[choose a suitable hmpps-auth client]
 LOCATIONS_INSIDE_PRISON_API_CLIENT_SECRET=
 ```

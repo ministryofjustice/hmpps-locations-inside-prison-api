@@ -108,6 +108,13 @@ flowchart TB
         end
         manageUsers:::internalContainer
 
+        subgraph personLocation[Person Location API]
+            direction LR
+            h25[Container: Kotlin / Spring Boot]:::type
+            d25[Movements in and \n out of prisons]:::description
+        end
+        personLocation:::internalContainer
+
         subgraph prisonApi[Prison API]
             direction LR
             h31[Container: Java/Kotlin / Spring Boot]:::type
@@ -125,7 +132,7 @@ flowchart TB
     locationManagementApi--Validates tokens against JWKS \n and gets client credentials -->hmppsAuth
     locationManagementApi--Gets prisoners in \n a prison or location -->prisonerSearch
     locationManagementApi--Gets prison names -->prisonRegister
-    locationManagementApi--Gets roll counts \n and movements -->prisonApi
+    locationManagementApi--Gets today's arrival, departure \n and en route counts -->personLocation
 
     subgraph eventsSystem[Event Pipelines Pub/Sub System]
         subgraph domainEvents[Domain Events]

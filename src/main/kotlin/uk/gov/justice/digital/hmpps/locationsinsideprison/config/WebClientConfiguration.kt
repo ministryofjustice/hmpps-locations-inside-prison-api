@@ -15,7 +15,7 @@ class WebClientConfiguration(
   @param:Value($$"${api.base.url.oauth}") private val authBaseUri: String,
   @param:Value($$"${api.base.url.prisoner-search}") private val prisonerSearchUri: String,
   @param:Value($$"${api.base.url.prison-register}") private val prisonRegisterUri: String,
-  @param:Value($$"${api.base.url.prison-api}") private val prisonApiUri: String,
+  @param:Value($$"${api.base.url.person-location}") private val personLocationUri: String,
   @param:Value($$"${api.timeout:20s}") val healthTimeout: Duration,
 ) {
 
@@ -29,7 +29,7 @@ class WebClientConfiguration(
   fun prisonRegisterWebClient(builder: WebClient.Builder): WebClient = builder.healthWebClient(prisonRegisterUri, healthTimeout)
 
   @Bean
-  fun prisonApiHealthWebClient(builder: WebClient.Builder): WebClient = builder.healthWebClient(prisonApiUri, healthTimeout)
+  fun personLocationHealthWebClient(builder: WebClient.Builder): WebClient = builder.healthWebClient(personLocationUri, healthTimeout)
 
   @Bean
   fun prisonerSearchWebClient(
@@ -43,13 +43,13 @@ class WebClientConfiguration(
   )
 
   @Bean
-  fun prisonApiWebClient(
+  fun personLocationWebClient(
     authorizedClientManager: OAuth2AuthorizedClientManager,
     builder: WebClient.Builder,
   ): WebClient = builder.filter(retryReadOnDroppedConnection()).authorisedWebClient(
     authorizedClientManager,
     registrationId = SYSTEM_USERNAME,
-    url = prisonApiUri,
+    url = personLocationUri,
     healthTimeout,
   )
 }

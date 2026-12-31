@@ -54,7 +54,7 @@ flowchart LR
   subgraph tb4["TB4 — HMPPS shared services"]
     direction TB
     auth["HMPPS Auth<br/>+ Token Verification"]
-    shared["Prisoner Search, Prison API,<br/>Prison Register"]
+    shared["Prisoner Search, Person Location,<br/>Prison Register"]
   end
 
   subgraph tb6["TB6 — Out of scope"]
@@ -246,7 +246,7 @@ flowchart LR
     auth["HMPPS Auth<br/>JWKS + client creds"]
     prisonerSearch["Prisoner Search API"]
     prisonRegister["Prison Register API"]
-    prisonApi["Prison API / NOMIS"]
+    personLocation["Person Location API"]
   end
 
   uis -->|"A1. SYSTEM token with user_name claim"| ingressApi
@@ -259,7 +259,7 @@ flowchart LR
   api <-->|"A6. TLS, sslmode=verify-full"| rds
   api -->|"A7. client creds<br/>PRISONER PII returned"| prisonerSearch
   api -->|"A8. no auth token attached"| prisonRegister
-  api -->|"A9. client creds<br/>roll counts, movements"| prisonApi
+  api -->|"A9. client creds<br/>arrival, departure and<br/>en route counts"| personLocation
 
   api -->|"A10. 6 location event types"| sns
   sns -->|"A11. location events"| subscribers
@@ -278,7 +278,7 @@ flowchart LR
   classDef external fill:#d5e8d4,stroke:#82b366,color:#000
 
   class tb2,tb3,tb4,tb6,nsApi boundary
-  class syscon,dps,subscribers,prisonerSearch,prisonRegister,prisonApi,integrationApi outOfScope
+  class syscon,dps,subscribers,prisonerSearch,prisonRegister,personLocation,integrationApi outOfScope
   class rds,sns,sqsAudit,sqsExt,sqsCert store
   class api,ingressApi,uis process
   class auth external
@@ -378,7 +378,7 @@ Consequences of this split, which the threat model should reason about:
 
 - The API authorises against the **system client's** roles — `ROLE_VIEW_LOCATIONS`, `ROLE_MAINTAIN_LOCATIONS`, `ROLE_MANAGE_PROPERTY_LOCATIONS`, `ROLE_LOCATION_CERTIFICATION` and so on. The two role vocabularies (API and UI) are deliberately distinct and are not mapped to one another.
 - The `user_name` claim is what the API records in `updated_by`, `amended_by`, `requested_by` and the audit events. It is the basis of the audit trail.
-- The end user's identity is not carried beyond the API: calls to Prisoner Search and Prison API are always made with the API's own client credentials.
+- The end user's identity is not carried beyond the API: calls to Prisoner Search and the Person Location API are always made with the API's own client credentials.
 - Caseload is a UI-layer concept. The API applies no per-prison or per-caseload check of its own.
 
 ## Notes
